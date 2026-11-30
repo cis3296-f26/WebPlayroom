@@ -13,7 +13,7 @@ import {
 
 // Draws one ball: solids are filled with their color, stripes are white with a colored
 // band through the middle, and every ball except the cue ball gets its number.
-export function drawBall (ctx, ball) {
+function drawBall (ctx, ball) {
     const { x, y } = ball.pos;
     const r = BALL_RADIUS;
 
