@@ -1,259 +1,303 @@
-/* CountryQuest styles. */
+/* CountryQuest styles */
 
+   @import url('https://fonts.googleapis.com/css2?family=IM+Fell+English:ital@0;1&display=swap');
+
+   @font-face {
+     font-family: 'Handwriting Draft';
+     src: url('./HandwritingDraft.ttf') format('truetype');
+     font-display: swap;
+   }
+   
+   /* full screen */
+   .cq-bg {
+     --brown: #3e2515;
+     --red: #8b1a1a;
+   
+     position: fixed;
+     inset: 0;
+     z-index: 1000;
+     overflow-y: auto;
+   
+     background-color: #dcc39a;
+     background-size: cover;
+     background-position: center;
+     background-repeat: no-repeat;
+   
+     color: var(--brown);
+     font-family: 'Handwriting Draft', 'IM Fell English', Georgia, serif;
+     font-weight: normal;
+     font-synthesis: none;
+   }
+   
+   .cq-bg :where(h1, h2, h3, p, span, div) {
+     color: var(--brown);
+     font-weight: normal;
+     text-align: center;
+   }
+   
+   .cq-bg h1,
+   .cq-bg h2,
+   .cq-bg p {
+     margin: 0;
+     text-shadow: 0 1px 2px rgba(255, 240, 205, 0.7);
+   }
+   
    .cq-page {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 32px 20px 64px;
-    text-align: center;
-    font-size: 1.5rem;
-    line-height: 1.5;
-  }
-  
-  .cq-page h1,
-  .cq-page h2,
-  .cq-page p {
-    text-align: center;
-  }
-  
-  .cq-title {
-    font-size: 3.2rem;
-    line-height: 1.2;
-    margin: 0 0 12px;
-  }
-  
-  .cq-subtitle {
-    font-size: 1.5rem;
-    margin: 0 0 36px;
-  }
-  
-  .cq-page .game-button.cq-big,
-  .cq-page .game-button.cq-level {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    text-align: center;
-    box-sizing: border-box;
-    width: auto;
-    height: auto;
-    line-height: 1.35;
-    white-space: normal;
-    cursor: pointer;
-  }
-  
-  .cq-page .game-button.cq-big {
-    font-size: 2.1rem;
-    padding: 30px 64px;
-    min-width: 360px;
-    min-height: 110px;
-  }
-  
-  .cq-page .game-button.cq-big.small {
-    font-size: 1.7rem;
-    padding: 18px 40px;
-    min-width: 0;
-    min-height: 0;
-  }
-  
-  .cq-page .game-button:disabled {
-    cursor: default;
-  }
-  
-  /* Difficulty select */
-  .cq-levels {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-    gap: 28px;
-  }
-  
-  .cq-page .game-button.cq-level {
-    display: block !important;
-    background: var(--accent) !important;
-    color: #fff !important;
-    padding: 40px 24px;
-    min-height: 220px;
-    text-align: center;
-  }
-  
-  .cq-page .cq-level-icon,
-  .cq-page .cq-level-name,
-  .cq-page .cq-level-note {
-    display: block !important;
-    width: 100%;
-    text-align: center;
-  }
-  
-  .cq-page .cq-level-icon {
-    font-size: 3.2rem;
-    line-height: 1;
-    margin-bottom: 12px;
-  }
-  
-  .cq-page .cq-level-name {
-    font-size: 2.2rem;
-    font-weight: 800;
-    margin-bottom: 14px;
-  }
-  
-  .cq-page .cq-level-note {
-    font-size: 1.3rem;
-    font-weight: 500;
-  }
-  
-  /* Card */
-  .cq-card {
-    background: #ffffff;
-    color: #1d2433;
-    border-radius: 24px;
-    padding: 32px 40px 44px;
-    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.14);
-    border-top: 10px solid var(--accent);
-  }
-  
-  .cq-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-  
-  .cq-header-left {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    flex-wrap: wrap;
-  }
-  
-  .cq-badge {
-    background: var(--accent);
-    color: #fff;
-    font-weight: 700;
-    font-size: 1.5rem;
-    padding: 8px 22px;
-    border-radius: 999px;
-  }
-  
-  .cq-progress {
-    font-size: 1.6rem;
-    font-weight: 600;
-  }
-  
-  /* Timer */
-  .cq-timer {
-    font-size: 1.6rem;
-    font-weight: 800;
-    min-width: 100px;
-    padding: 6px 18px;
-    border-radius: 999px;
-    border: 3px solid var(--accent);
-    color: var(--accent);
-    background: #fff;
-    font-variant-numeric: tabular-nums;
-  }
-  
-  .cq-timer.low {
-    color: #c62828;
-    border-color: #c62828;
-    animation: cq-pulse 1s ease-in-out infinite;
-  }
-  
-  @keyframes cq-pulse {
-    0%, 100% { transform: scale(1); }
-    50% { transform: scale(1.08); }
-  }
-  
-  .cq-stats {
-    display: flex;
-    justify-content: center;
-    gap: 36px;
-    flex-wrap: wrap;
-    font-size: 1.6rem;
-    font-weight: 600;
-    margin-bottom: 8px;
-  }
-  
-  /* Question & answers */
-  .cq-card .cq-prompt {
-    font-size: 3.1rem;
-    line-height: 1.3;
-    font-weight: 800;
-    margin: 32px 0 48px;
-  }
-  
-  .cq-answers {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 24px;
-  }
-  
-  .cq-page .game-button.cq-answer {
-    width: 100%;
-    min-height: 150px;
-    font-size: 2.3rem;
-    font-weight: 700;
-    padding: 28px 28px;
-  }
-  
-  .cq-page .game-button.cq-answer.correct {
-    background: #2e7d32 !important;
-    border-color: #2e7d32 !important;
-    color: #fff !important;
-  }
-  
-  .cq-page .game-button.cq-answer.wrong {
-    background: #c62828 !important;
-    border-color: #c62828 !important;
-    color: #fff !important;
-  }
-  
-  .cq-page .game-button.cq-answer.dim {
-    opacity: 0.5;
-  }
-  
-  .cq-feedback {
-    font-size: 2rem;
-    font-weight: 700;
-    min-height: 3rem;
-    margin: 36px 0 16px;
-  }
-  
-  .cq-hint {
-    font-size: 1.8rem;
-    font-style: italic;
-    margin: 16px 0 0;
-  }
-  
-  /* Action buttons */
-  .cq-actions {
-    display: flex;
-    justify-content: center;
-    gap: 24px;
-    flex-wrap: wrap;
-    margin-top: 28px;
-  }
-  
-  /* Results */
-  .cq-bigscore {
-    font-size: 5rem;
-    font-weight: 900;
-    color: var(--accent);
-    margin: 16px 0 24px;
-  }
-  
-  .cq-results p {
-    font-size: 1.5rem;
-    margin: 12px 0;
-  }
-  
-  @media (max-width: 640px) {
-    .cq-page { padding: 20px 12px 48px; font-size: 1.1rem; }
-    .cq-card { padding: 20px 16px 28px; }
-    .cq-answers { grid-template-columns: 1fr; gap: 16px; }
-    .cq-card .cq-prompt { font-size: 1.9rem; margin: 20px 0 28px; }
-    .cq-title { font-size: 2.3rem; }
-    .cq-page .game-button.cq-big { min-width: 0; width: 100%; font-size: 1.7rem; padding: 22px 20px; min-height: 90px; }
-    .cq-page .game-button.cq-answer { font-size: 1.8rem; min-height: 110px; }
-    .cq-stats { gap: 16px; }
-  }
-  
+     font-size: clamp(14px, min(2.5vh, 1.8vw), 30px);
+     line-height: 1.35;
+   
+     box-sizing: border-box;
+     max-width: 62em;
+     min-height: 100%;
+     margin: 0 auto;
+     padding: 1.2em 1.5em 1.5em;
+     text-align: center;
+   
+     display: flex;
+     flex-direction: column;
+     justify-content: center;
+   }
+   
+   .cq-title {
+     font-size: 3em;
+     line-height: 1.1;
+   }
+   
+   .cq-page .cq-subtitle {
+     font-size: 1.5em;
+     margin: 0.3em 0 1.8em;
+   }
+   
+   /* bubble buttons */
+   .cq-bg button.game-button {
+     font-family: inherit !important;
+     font-weight: normal !important;
+     color: var(--brown) !important;
+     background: rgba(255, 244, 218, 0.7) !important;
+     border: 0.18em solid var(--brown) !important;
+     border-radius: 999px !important;
+     box-shadow: 0 0.2em 0.5em rgba(62, 37, 21, 0.25) !important;
+   
+     display: flex;
+     flex-direction: column;
+     align-items: center;
+     justify-content: center;
+     text-align: center;
+     box-sizing: border-box;
+     width: auto;
+     height: auto;
+     line-height: 1.2;
+     white-space: normal;
+     cursor: pointer;
+     transition: transform 0.12s ease, background 0.12s ease;
+   }
+   
+   .cq-bg button.game-button:hover:not(:disabled) {
+     transform: translateY(-0.12em);
+     background: rgba(255, 244, 218, 0.92) !important;
+   }
+   
+   .cq-bg button.game-button:disabled {
+     cursor: default;
+   }
+   
+   .cq-bg button.game-button.cq-big {
+     font-size: 1.5em !important;
+     padding: 0.5em 1.6em;
+     min-width: 11em;
+     min-height: 2.4em;
+   }
+   
+   .cq-bg button.game-button.cq-big.small {
+     font-size: 1.2em !important;
+     padding: 0.3em 1.3em;
+     min-width: 0;
+     min-height: 0;
+   }
+   
+   .cq-bg button.game-button.cq-back {
+     position: absolute;
+     top: 1.2em;
+     left: 1.4em;
+     font-size: 1.1em !important;
+     padding: 0.3em 1.1em;
+     border-width: 0.14em !important;
+   }
+   
+   /* difficulty select */
+   .cq-levels {
+     display: grid;
+     grid-template-columns: repeat(3, 1fr);
+     gap: 1.6em;
+   }
+   
+   .cq-bg button.game-button.cq-level {
+     font-size: 1em !important;
+     gap: 0.2em;
+     min-height: 9em;
+     padding: 1em 1em;
+     border: 0.32em solid var(--accent) !important;
+     background: rgba(255, 244, 218, 0.72) !important;
+     box-shadow: 0 0.3em 0.8em rgba(62, 37, 21, 0.3) !important;
+   }
+   
+   .cq-level-name {
+     display: block;
+     font-size: 2.6em;
+     line-height: 1.1;
+   }
+   
+   .cq-level-note {
+     display: block;
+     font-size: 1.3em;
+     opacity: 0.9;
+   }
+   
+   /* Question screen */
+   .cq-header {
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     gap: 1em;
+     margin-bottom: 0.4em;
+   }
+   
+   .cq-header-center {
+     justify-content: center;
+   }
+   
+   .cq-header-left {
+     display: flex;
+     align-items: center;
+     gap: 0.8em;
+     flex-wrap: wrap;
+   }
+   
+   .cq-badge {
+     font-size: 1.1em;
+     padding: 0.1em 0.9em;
+     border-radius: 999px;
+     border: 0.14em solid var(--accent);
+     background: rgba(255, 244, 218, 0.6);
+   }
+   
+   .cq-progress {
+     font-size: 1.15em;
+   }
+   
+   /* timer */
+   .cq-timer {
+     font-size: 1.3em;
+     min-width: 3.4em;
+     padding: 0.1em 0.8em;
+     border-radius: 999px;
+     border: 0.12em solid var(--brown);
+     background: rgba(255, 244, 218, 0.6);
+     font-variant-numeric: tabular-nums;
+   }
+   
+   .cq-timer-num.low {
+     color: var(--red);
+     display: inline-block;
+     animation: cq-pulse 1s ease-in-out infinite;
+   }
+   
+   @keyframes cq-pulse {
+     0%, 100% { transform: scale(1); }
+     50% { transform: scale(1.2); }
+   }
+   
+   .cq-stats {
+     display: flex;
+     justify-content: center;
+     gap: 2em;
+     flex-wrap: wrap;
+     font-size: 1.15em;
+   }
+   
+   /* question */
+   .cq-page .cq-prompt {
+     font-size: 2.3em;
+     line-height: 1.2;
+     margin: 0.6em 0 0.9em;
+   }
+   
+   .cq-answers {
+     display: grid;
+     grid-template-columns: 1fr 1fr;
+     gap: 0.9em 1.2em;
+   }
+   
+   /* answers */
+   .cq-bg button.game-button.cq-answer {
+     width: 100%;
+     min-height: 3.6em;
+     font-size: 1.6em !important;
+     padding: 0.3em 1.2em;
+     border-radius: 2em !important;
+     background: transparent !important;
+     box-shadow: none !important;
+   }
+   
+   .cq-bg button.game-button.cq-answer:hover:not(:disabled) {
+     background: rgba(62, 37, 21, 0.12) !important;
+   }
+   
+   .cq-bg button.game-button.cq-answer.correct {
+     border-color: #2e7d32 !important;
+     background: rgba(46, 125, 50, 0.28) !important;
+   }
+   
+   .cq-bg button.game-button.cq-answer.wrong {
+     border-color: var(--red) !important;
+     background: rgba(139, 26, 26, 0.25) !important;
+   }
+   
+   .cq-bg button.game-button.cq-answer.dim {
+     opacity: 0.45;
+   }
+   
+   .cq-feedback {
+     font-size: 1.4em;
+     min-height: 1.6em;
+     margin: 0.5em 0 0.2em;
+   }
+   
+   .cq-page .cq-hint {
+     font-size: 1.3em;
+     font-style: italic;
+     margin: 0.4em 0 0;
+   }
+   
+   .cq-hintbox {
+     display: flex;
+     flex-direction: column;
+     align-items: center;
+   }
+   
+   .cq-actions {
+     display: flex;
+     justify-content: center;
+     gap: 1em;
+     flex-wrap: wrap;
+     margin-top: 0.6em;
+   }
+   
+   /* Results */
+   .cq-bigscore {
+     font-size: 4.5em;
+     line-height: 1.1;
+     margin: 0.2em 0 0.3em;
+   }
+   
+   .cq-results p {
+     font-size: 1.4em;
+     margin: 0.25em 0;
+   }
+   
+   @media (max-width: 700px) {
+     .cq-page { font-size: clamp(12px, 3.6vw, 18px); justify-content: flex-start; }
+     .cq-levels { grid-template-columns: 1fr; }
+     .cq-answers { grid-template-columns: 1fr; }
+     .cq-bg button.game-button.cq-big { min-width: 0; width: 100%; }
+   }
