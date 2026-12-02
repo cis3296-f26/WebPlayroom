@@ -94,13 +94,15 @@ Pool/
 │   └── WinOverlay.jsx    Winner screen with Play again
 └── logic/
     ├── Vector.js         2D vector math (add, subtract, multiply, magnitude, normalize, dot)
-    ├── Ball.js           A ball's position, velocity, number, and type
+    ├── Ball.js           A ball's position, velocity, number, type, and which way it is turned
+    ├── rotation.js       3D rotation math that turns each ball as it rolls
     ├── startingLineup.js Builds the rack and resets it for a re-rack
     ├── tableGeometry.js  The shape of the six cushions and the pocket openings between them
     ├── physics.js        Movement, friction, ball and cushion collisions, pockets, ball-in-hand spots
     ├── rules.js          8-ball rules: judges each shot and returns the next game state
     ├── input.js          Mouse controls: aiming, power, and dragging the cue ball
     ├── drawTable.js      Draws the rails, cushions, felt, and pockets once, for render.js to reuse
+    ├── drawBall.js       Draws each ball as a shaded 3D sphere, with its stripe and numbers turned as it rolls
     └── render.js         Draws each frame: the table, balls, cue stick, aim line, and power bar
 ```
 

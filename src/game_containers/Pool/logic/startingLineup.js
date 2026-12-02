@@ -3,9 +3,9 @@ import { BALL_RADIUS, RACK_APEX_X, CUE_START_X, TABLE_CENTER_Y } from '../consta
 
 // Index = ball number - 1. Exported so the scoreboard can draw matching ball icons.
 export const BALL_COLORS = [
-    'yellow','blue','red','purple','orange','green','maroon', // solids
-    'black',                                                  // 8 ball
-    'yellow','blue','red','purple','orange','green','maroon'  // striped
+    '#f4c20d', '#1f4fbf', '#d3271b', '#5a2d91', '#f26f16', '#16804a', '#8a1c22', // solids
+    '#151515',                                                                   // 8 ball
+    '#f4c20d', '#1f4fbf', '#d3271b', '#5a2d91', '#f26f16', '#16804a', '#8a1c22'  // stripes
 ]
 
 const RACK = [
@@ -45,6 +45,7 @@ export function resetToStartingLineup (balls) {
     balls.forEach((ball, i) => {
         ball.pos = fresh[i].pos;
         ball.vel = fresh[i].vel;
+        ball.orientation = fresh[i].orientation;
         ball.pocketed = false;
     });
 }

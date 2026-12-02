@@ -1,5 +1,6 @@
 import { Vector } from './Vector'
 import { CUSHION_SEGMENTS, isOnFelt } from './tableGeometry'
+import { rollBall } from './rotation'
 import {
   FRICTION,
   MIN_SPEED,
@@ -32,7 +33,11 @@ export function stepPhysics (balls, shot = null) {
   // per step. A fast ball then never jumps farther than a ball's width between checks,
   // so it can't pass straight through another ball.
   for (let s = 0; s < SUBSTEPS; s++) {
-    for (const b of onTable) b.pos = b.pos.add(b.vel.multiply(1 / SUBSTEPS))
+    for (const b of onTable) {
+      const move = b.vel.multiply(1 / SUBSTEPS)
+      b.pos = b.pos.add(move)
+      rollBall(b, move) // turn the ball to match, so it's drawn rolling
+    }
     handleCollisions(onTable, shot)
 
     // Cushions first: a ball that hits a cushion or a pocket's jaw is pushed back onto the
