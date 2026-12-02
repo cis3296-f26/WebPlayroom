@@ -101,6 +101,7 @@ Pool/
     ├── physics.js        Movement, friction, ball and cushion collisions, pockets, ball-in-hand spots
     ├── rules.js          8-ball rules: judges each shot and returns the next game state
     ├── aim.js            Shot preview: predicts the cue ball's path and the first collision
+    ├── bot.js            Computer opponent: finds pots, tests them on a copy of the table, picks the best
     ├── input.js          Mouse controls: aiming, power, and dragging the cue ball
     ├── drawTable.js      Draws the rails, cushions, felt, and pockets once, for render.js to reuse
     ├── drawBall.js       Draws each ball as a shaded 3D sphere, with its stripe and numbers turned as it rolls
