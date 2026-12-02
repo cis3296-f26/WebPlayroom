@@ -4,8 +4,9 @@ import { Vector } from '../game_containers/Pool/logic/Vector.js'
 import {
   stepPhysics, shoot, allBallsStopped, areColliding, handleCollisions, respotCueBall
 } from '../game_containers/Pool/logic/physics.js'
+import { CUSHION_SEGMENTS, isOnFelt } from '../game_containers/Pool/logic/tableGeometry.js'
 import {
-  TABLE_WIDTH, TABLE_HEIGHT, MAX_SHOT_SPEED, WALL_RESTITUTION, CUE_START_X, TABLE_CENTER_Y
+  TABLE_WIDTH, MAX_SHOT_SPEED, WALL_RESTITUTION, CUE_START_X, TABLE_CENTER_Y, POCKETS
 } from '../game_containers/Pool/constants.js'
 
 const ball = (x, y, number = 3) => new Ball(x, y, 'red', number, number === 0 ? 'cue' : 'solid')
@@ -19,9 +20,22 @@ function runUntilStopped (balls, limit = 3000) {
 
 const momentum = (balls) => balls.reduce((sum, b) => sum.add(b.vel), new Vector(0, 0))
 const energy = (balls) => balls.reduce((sum, b) => sum + b.vel.magnitude() ** 2, 0)
+
+// Shortest distance from a point to a cushion edge
+function distanceToSegment (p, { a, b }) {
+  const edge = b.subtract(a)
+  const t = Math.min(Math.max(Vector.dot(p.subtract(a), edge) / Vector.dot(edge, edge), 0), 1)
+  return p.subtract(a.add(edge.multiply(t))).magnitude()
+}
+
+// On the table = center on the felt, and not sunk into any cushion or jaw
 const onTable = (b) =>
-  b.pos.x >= b.radius - 1e-9 && b.pos.x <= TABLE_WIDTH - b.radius + 1e-9 &&
-  b.pos.y >= b.radius - 1e-9 && b.pos.y <= TABLE_HEIGHT - b.radius + 1e-9
+  isOnFelt(b.pos) && CUSHION_SEGMENTS.every(s => distanceToSegment(b.pos, s) >= b.radius - 1e-6)
+
+// Runs physics until the ball drops or starts moving back down the table (vel.y > 0)
+function runUntilBouncedDown (b, limit = 200) {
+  for (let i = 0; i < limit && !b.pocketed && b.vel.y <= 0; i++) stepPhysics([b])
+}
 
 describe('Pool physics: shooting and stopping', () => {
   it('shoot sets the cue ball moving in the aimed direction, scaled by power', () => {
@@ -125,13 +139,30 @@ describe('Pool physics: ball-to-ball collisions', () => {
   })
 })
 
-describe('Pool physics: walls', () => {
-  it('bounces off each wall, losing some speed', () => {
+describe('Pool physics: cushions', () => {
+  it('bounces off a cushion, losing some speed', () => {
     const b = ball(TABLE_WIDTH - 15, 250)
     b.vel = new Vector(10, 0)
     stepPhysics([b])
     expect(b.vel.x).toBeLessThan(0)
     expect(Math.abs(b.vel.x)).toBeLessThan(10 * WALL_RESTITUTION + 1e-9)
+  })
+
+  it('keeps the speed along the cushion when a ball comes in at an angle', () => {
+    const b = ball(300, 15)
+    b.vel = new Vector(6, -8)
+    stepPhysics([b])
+    expect(b.vel.y).toBeGreaterThan(0)              // now heading away from the top cushion
+    expect(b.vel.x).toBeGreaterThan(5.5)            // still moving right, about as fast
+  })
+
+  it('a full-power shot straight at a cushion bounces back instead of going through', () => {
+    const b = ball(250, 250)
+    shoot(b, new Vector(0, -1), 1)
+    runUntilBouncedDown(b)
+    expect(b.pocketed).toBe(false)
+    expect(b.vel.y).toBeGreaterThan(0)
+    expect(onTable(b)).toBe(true)
   })
 
   it('keeps every ball on the table, even after a full-power shot', () => {
@@ -158,21 +189,46 @@ describe('Pool physics: pockets', () => {
     expect(dropped).toEqual([b]) // reported exactly once
   })
 
-  it('a ball rolling along the rail drops into the side pocket', () => {
+  it('a ball rolled straight at a side pocket drops into it', () => {
+    const b = ball(TABLE_WIDTH / 2, 250)
+    shoot(b, new Vector(0, 1), 0.4)
+    runUntilStopped([b])
+    expect(b.pocketed).toBe(true)
+    expect(b.pos).toEqual(new Vector(POCKETS[4].x, POCKETS[4].y)) // bottom middle
+  })
+
+  it('a ball rolling along the rail rolls past the side pocket and drops in the corner', () => {
     const b = ball(200, 10)
     shoot(b, new Vector(1, 0), 0.3)
     runUntilStopped([b])
     expect(b.pocketed).toBe(true)
-    expect(b.pos).toEqual(new Vector(TABLE_WIDTH / 2, 0))
+    expect(b.pos).toEqual(new Vector(POCKETS[2].x, POCKETS[2].y)) // top right
+  })
+
+  it('a ball that clips the tip of a pocket’s jaw bounces out instead of dropping', () => {
+    // Aimed just past the right-hand jaw of the top side pocket
+    const b = ball(440, 30)
+    shoot(b, new Vector(90, -30), 0.2)
+    runUntilBouncedDown(b)
+    expect(b.pocketed).toBe(false)
+    expect(b.vel.y).toBeGreaterThan(0)
+  })
+
+  it('the same ball aimed through the middle of the mouth drops', () => {
+    const b = ball(440, 30)
+    shoot(b, new Vector(60, -30), 0.2)
+    runUntilBouncedDown(b)
+    expect(b.pocketed).toBe(true)
+    expect(b.pos).toEqual(new Vector(POCKETS[1].x, POCKETS[1].y)) // top middle
   })
 
   it('a pocketed ball is ignored by everything afterwards', () => {
-    const sunk = ball(TABLE_WIDTH, 0)
+    const sunk = ball(POCKETS[2].x, POCKETS[2].y)
     sunk.pocketed = true
     const other = ball(TABLE_WIDTH - 40, 40)
     shoot(other, new Vector(1, -1), 0.3)
     runUntilStopped([sunk, other])
-    expect(sunk.pos).toEqual(new Vector(TABLE_WIDTH, 0))
+    expect(sunk.pos).toEqual(new Vector(POCKETS[2].x, POCKETS[2].y))
     expect(sunk.vel).toEqual(new Vector(0, 0))
   })
 

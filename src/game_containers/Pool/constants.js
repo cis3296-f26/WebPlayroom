@@ -19,16 +19,36 @@ export const CANVAS_HEIGHT = TABLE_HEIGHT + RAIL_WIDTH * 2; // 588
 // Balls
 export const BALL_RADIUS = 10;
 
-// Pockets: four corners plus the middle of each long side
-export const POCKET_RADIUS = 20; // a ball whose center gets this close to a pocket's center drops in
+// Pockets: four corners plus the middle of each long side. Each hole is cut fully into
+// the rail, so it never covers the felt. The cushions stop short of each pocket, leaving an
+// opening (the "mouth"), and their ends angle back (the "jaws") to meet the hole's edge.
+// A ball drops once its center gets past the cushion line through a mouth.
+// See tableGeometry.js for the cushion shapes.
+const CORNER_POCKET_RADIUS = 22;
+const CORNER_POCKET_OFFSET = 16; // corner holes sit this far out from the felt's corner, both ways
+const SIDE_POCKET_RADIUS = 19;
+const SIDE_POCKET_OFFSET = 20;   // side holes sit this far out from the long rail
+
 export const POCKETS = [
-  { x: 0, y: 0 },                          // top left
-  { x: TABLE_WIDTH / 2, y: 0 },            // top middle
-  { x: TABLE_WIDTH, y: 0 },                // top right
-  { x: 0, y: TABLE_HEIGHT },               // bottom left
-  { x: TABLE_WIDTH / 2, y: TABLE_HEIGHT }, // bottom middle
-  { x: TABLE_WIDTH, y: TABLE_HEIGHT },     // bottom right
+  { x: -CORNER_POCKET_OFFSET, y: -CORNER_POCKET_OFFSET, radius: CORNER_POCKET_RADIUS },                            // top left
+  { x: TABLE_WIDTH / 2, y: -SIDE_POCKET_OFFSET, radius: SIDE_POCKET_RADIUS },                                      // top middle
+  { x: TABLE_WIDTH + CORNER_POCKET_OFFSET, y: -CORNER_POCKET_OFFSET, radius: CORNER_POCKET_RADIUS },               // top right
+  { x: -CORNER_POCKET_OFFSET, y: TABLE_HEIGHT + CORNER_POCKET_OFFSET, radius: CORNER_POCKET_RADIUS },              // bottom left
+  { x: TABLE_WIDTH / 2, y: TABLE_HEIGHT + SIDE_POCKET_OFFSET, radius: SIDE_POCKET_RADIUS },                        // bottom middle
+  { x: TABLE_WIDTH + CORNER_POCKET_OFFSET, y: TABLE_HEIGHT + CORNER_POCKET_OFFSET, radius: CORNER_POCKET_RADIUS }, // bottom right
 ];
+
+// Where the cushion noses stop, measured along the felt's edge
+export const CORNER_MOUTH = 26; // from the felt's corner, on each rail
+export const SIDE_MOUTH = 22;   // from the middle of the long rail, on each side
+
+// Where each jaw meets the hole at the back of the cushion (the wood's edge). Worked out
+// from the hole's size and position so the jaws end exactly on the hole's rim.
+//   corner: how far along the rail from the felt's corner
+//   side:   how far from the middle of the long rail
+const rimAtCushionBack = (radius, offset) => Math.sqrt(radius ** 2 - (offset - CUSHION_WIDTH) ** 2);
+export const CORNER_JAW_BACK = rimAtCushionBack(CORNER_POCKET_RADIUS, CORNER_POCKET_OFFSET) - CORNER_POCKET_OFFSET; // about 5.6
+export const SIDE_JAW_BACK = rimAtCushionBack(SIDE_POCKET_RADIUS, SIDE_POCKET_OFFSET);                             // about 17.2
 
 // Timing
 export const STEP_MS = 1000 / 60; // one physics step = 1/60 of a second, on every screen

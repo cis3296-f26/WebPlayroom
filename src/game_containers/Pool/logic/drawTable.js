@@ -7,10 +7,10 @@ import {
     CANVAS_WIDTH,
     CANVAS_HEIGHT,
     POCKETS,
-    POCKET_RADIUS,
     RACK_APEX_X,
     HEAD_STRING_X
 } from '../constants';
+import { CUSHIONS } from './tableGeometry';
 
 // The table never changes, so it's drawn once onto a hidden canvas (the "table layer")
 // and copied onto the real canvas every frame. That's much cheaper than redrawing all
@@ -37,11 +37,12 @@ function renderTableLayer () {
     drawRails(ctx);
 
     ctx.translate(RAIL_WIDTH, RAIL_WIDTH); // from here on, (0, 0) is the felt's top-left corner
+    drawPocketOpenings(ctx);
     drawFelt(ctx);
-    drawCushions(ctx);
+    drawPockets(ctx);
+    drawCushions(ctx); // on top of the holes, so the jaws frame each pocket
     drawDiamonds(ctx);
     drawSpots(ctx);
-    drawPockets(ctx);
 
     return layer;
 }
@@ -140,12 +141,13 @@ function drawFelt (ctx) {
     ctx.fillStyle = light;
     ctx.fillRect(0, 0, TABLE_WIDTH, TABLE_HEIGHT);
 
-    // The cushions cast a soft shadow onto the felt along every edge
+    // The edges are shaded, by the cushions' shadow and, at the pocket mouths, by the felt
+    // starting to slope down into the hole
     const SHADOW = 14;
     const edges = [
-        [0, 0, TABLE_WIDTH, SHADOW, 0, 0, 0, SHADOW],                                            // top
+        [0, 0, TABLE_WIDTH, SHADOW, 0, 0, 0, SHADOW],                                              // top
         [0, TABLE_HEIGHT - SHADOW, TABLE_WIDTH, SHADOW, 0, TABLE_HEIGHT, 0, TABLE_HEIGHT - SHADOW], // bottom
-        [0, 0, SHADOW, TABLE_HEIGHT, 0, 0, SHADOW, 0],                                           // left
+        [0, 0, SHADOW, TABLE_HEIGHT, 0, 0, SHADOW, 0],                                             // left
         [TABLE_WIDTH - SHADOW, 0, SHADOW, TABLE_HEIGHT, TABLE_WIDTH, 0, TABLE_WIDTH - SHADOW, 0]    // right
     ];
     for (const [x, y, w, h, x0, y0, x1, y1] of edges) {
@@ -158,33 +160,64 @@ function drawFelt (ctx) {
     ctx.restore();
 }
 
-// Each cushion is a strip with angled ends, darker at the wood and lighter at the
-// "nose" (the edge the balls hit)
-function drawCushions (ctx) {
-    const C = CUSHION_WIDTH, W = TABLE_WIDTH, H = TABLE_HEIGHT;
-    const cushions = [
-        { points: [[-C, -C], [W + C, -C], [W, 0], [0, 0]], from: [0, -C], to: [0, 0] },     // top
-        { points: [[0, H], [W, H], [W + C, H + C], [-C, H + C]], from: [0, H + C], to: [0, H] }, // bottom
-        { points: [[-C, -C], [0, 0], [0, H], [-C, H + C]], from: [-C, 0], to: [0, 0] },     // left
-        { points: [[W, 0], [W + C, -C], [W + C, H + C], [W, H]], from: [W + C, 0], to: [W, 0] } // right
-    ];
+// Unit vector pointing from a cushion's nose toward the middle of the table. The cushion
+// points go clockwise, so a quarter turn of the nose's direction points inward.
+function inwardNormal (start, end) {
+    const dx = end[0] - start[0], dy = end[1] - start[1];
+    const length = Math.hypot(dx, dy);
+    return [-dy / length, dx / length];
+}
 
+// The cushions stop short of every pocket. The gap between their jaws is the bed of the
+// table carrying on up to the hole, so the whole cushion strip is first filled with the
+// color of the felt at its shaded edge (the cushions are drawn over it afterwards). Close
+// to each hole the felt darkens, as it slopes down over the edge.
+function drawPocketOpenings (ctx) {
+    const C = CUSHION_WIDTH;
     ctx.save();
-    for (const { points, from, to } of cushions) {
-        const shade = ctx.createLinearGradient(from[0], from[1], to[0], to[1]);
+    ctx.fillStyle = '#0b461d';
+    ctx.fillRect(-C, -C, TABLE_WIDTH + C * 2, TABLE_HEIGHT + C * 2);
+
+    for (const { x, y, radius } of POCKETS) {
+        const slope = ctx.createRadialGradient(x, y, radius, x, y, radius + 12);
+        slope.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+        slope.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.beginPath();
+        ctx.arc(x, y, radius + 12, 0, 2 * Math.PI);
+        ctx.fillStyle = slope;
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+// Each cushion (see tableGeometry.js) is darker at the wood and lighter at the "nose"
+// (the edge the balls hit), with angled jaws at both ends
+function drawCushions (ctx) {
+    ctx.save();
+    for (const points of CUSHIONS) {
+        const [, noseStart, noseEnd] = points;
+        const inward = inwardNormal(noseStart, noseEnd);
+
+        const shade = ctx.createLinearGradient(
+            noseStart[0] - inward[0] * CUSHION_WIDTH, noseStart[1] - inward[1] * CUSHION_WIDTH,
+            noseStart[0], noseStart[1]
+        );
         shade.addColorStop(0, '#08441a');
         shade.addColorStop(1, '#16803a');
+
         ctx.beginPath();
         points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
         ctx.closePath();
         ctx.fillStyle = shade;
         ctx.fill();
-    }
 
-    // Thin highlight along the nose of every cushion
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(-0.5, -0.5, W + 1, H + 1);
+        // Thin highlight along the nose and down the jaws
+        ctx.beginPath();
+        points.forEach(([x, y], i) => (i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y)));
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
@@ -240,27 +273,42 @@ function drawSpots (ctx) {
 
 // ---------- Pockets ----------
 
-// Each pocket is a dark hole with a leather liner around it, cut through the cushion
-// and into the wood
+// Each pocket is a dark hole cut into the rail, with a leather liner around it on the
+// wood. Neither is allowed onto the felt or the cushions' strip (the cushions are drawn on
+// top afterwards), so the jaws frame the hole and the playing surface stays clean.
 function drawPockets (ctx) {
+    const C = CUSHION_WIDTH;
+
+    // Liner: only on the wood, outside the cushion strip
     ctx.save();
-    for (const { x, y } of POCKETS) {
-        // Leather liner
-        const liner = ctx.createRadialGradient(x, y, POCKET_RADIUS, x, y, POCKET_RADIUS + 7);
+    ctx.beginPath();
+    ctx.rect(-RAIL_WIDTH, -RAIL_WIDTH, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.rect(-C, -C, TABLE_WIDTH + C * 2, TABLE_HEIGHT + C * 2);
+    ctx.clip('evenodd');
+    for (const { x, y, radius } of POCKETS) {
+        const liner = ctx.createRadialGradient(x, y, radius, x, y, radius + 6);
         liner.addColorStop(0, '#3b2a20');
         liner.addColorStop(1, '#1c130e');
         ctx.beginPath();
-        ctx.arc(x, y, POCKET_RADIUS + 7, 0, 2 * Math.PI);
+        ctx.arc(x, y, radius + 6, 0, 2 * Math.PI);
         ctx.fillStyle = liner;
         ctx.fill();
+    }
+    ctx.restore();
 
-        // The hole: lighter at the rim, black in the middle
-        const hole = ctx.createRadialGradient(x, y, 0, x, y, POCKET_RADIUS);
+    // Hole: lighter at the rim, black in the middle. Kept off the felt.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-RAIL_WIDTH, -RAIL_WIDTH, CANVAS_WIDTH, CANVAS_HEIGHT);
+    ctx.rect(0, 0, TABLE_WIDTH, TABLE_HEIGHT);
+    ctx.clip('evenodd');
+    for (const { x, y, radius } of POCKETS) {
+        const hole = ctx.createRadialGradient(x, y, 0, x, y, radius);
         hole.addColorStop(0, '#000');
-        hole.addColorStop(0.7, '#050505');
-        hole.addColorStop(1, '#1d1d1d');
+        hole.addColorStop(0.75, '#060606');
+        hole.addColorStop(1, '#202020');
         ctx.beginPath();
-        ctx.arc(x, y, POCKET_RADIUS, 0, 2 * Math.PI);
+        ctx.arc(x, y, radius, 0, 2 * Math.PI);
         ctx.fillStyle = hole;
         ctx.fill();
 

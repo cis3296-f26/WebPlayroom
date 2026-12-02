@@ -96,10 +96,12 @@ Pool/
     ├── Vector.js         2D vector math (add, subtract, multiply, magnitude, normalize, dot)
     ├── Ball.js           A ball's position, velocity, number, and type
     ├── startingLineup.js Builds the rack and resets it for a re-rack
-    ├── physics.js        Movement, friction, ball and wall collisions, pockets, ball-in-hand spots
+    ├── tableGeometry.js  The shape of the six cushions and the pocket openings between them
+    ├── physics.js        Movement, friction, ball and cushion collisions, pockets, ball-in-hand spots
     ├── rules.js          8-ball rules: judges each shot and returns the next game state
     ├── input.js          Mouse controls: aiming, power, and dragging the cue ball
-    └── render.js         Draws the table, balls, cue stick, aim line, and power bar
+    ├── drawTable.js      Draws the rails, cushions, felt, and pockets once, for render.js to reuse
+    └── render.js         Draws each frame: the table, balls, cue stick, aim line, and power bar
 ```
 
 How a turn flows through the code:
@@ -110,7 +112,7 @@ How a turn flows through the code:
 4. When every ball has stopped, `rules.evaluateShot` uses that record to decide fouls, turns, groups, and winners. It never touches the canvas, so it is easy to test.
 5. The new game state is copied into React state, which updates the scoreboard. The canvas itself is redrawn every frame by `render.js`.
 
-Most of the game's feel can be changed in `constants.js`: for example `MAX_SHOT_SPEED` (break strength), `FRICTION` and `ROLLING_FRICTION` (how far balls roll), `RESTITUTION` and `WALL_RESTITUTION` (bounciness), and `POCKET_RADIUS`. Setting `DEBUG_VECTORS` to `true` draws each ball's velocity as a line.
+Most of the game's feel can be changed in `constants.js`: for example `MAX_SHOT_SPEED` (break strength), `FRICTION` and `ROLLING_FRICTION` (how far balls roll), `RESTITUTION` and `WALL_RESTITUTION` (bounciness), and `CORNER_MOUTH` and `SIDE_MOUTH` (how wide the pocket openings are). Setting `DEBUG_VECTORS` to `true` draws each ball's velocity as a line.
 
 ### Pool tests
 
@@ -124,7 +126,7 @@ npx vitest run Pool
 |---|---|
 | `PoolRules.test.js` | Every rule above: the break, groups, turns, each foul, winning and losing |
 | `PoolShotTracking.test.js` | Physics recording the first ball hit and the balls that went in |
-| `PoolPhysics.test.js` | Shooting, friction, collisions (momentum and energy), substeps, walls, pockets, scratches |
+| `PoolPhysics.test.js` | Shooting, friction, collisions (momentum and energy), substeps, cushions, pockets and their jaws, scratches |
 | `PoolBallInHand.test.js` | Where the cue ball may be placed |
 | `PoolStartingLineup.test.js` | A legal, tight rack and re-racking |
 | `PoolVector.test.js` | The vector math |

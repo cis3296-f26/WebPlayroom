@@ -1,4 +1,5 @@
 import { Vector } from './Vector'
+import { CUSHION_SEGMENTS, isOnFelt } from './tableGeometry'
 import {
   FRICTION,
   MIN_SPEED,
@@ -12,7 +13,6 @@ import {
   HEAD_STRING_X,
   MAX_SHOT_SPEED,
   POCKETS,
-  POCKET_RADIUS,
   SUBSTEPS,
   ROLLING_FRICTION
 } from '../constants'
@@ -35,8 +35,11 @@ export function stepPhysics (balls, shot = null) {
     for (const b of onTable) b.pos = b.pos.add(b.vel.multiply(1 / SUBSTEPS))
     handleCollisions(onTable, shot)
 
-    // Pockets are checked before walls, so a ball heading into a pocket's mouth
-    // drops in instead of bouncing off the cushion next to it
+    // Cushions first: a ball that hits a cushion or a pocket's jaw is pushed back onto the
+    // felt. Only a ball that really went through a pocket's mouth is still off the felt
+    // afterwards, and that ball drops.
+    for (const b of onTable) handleCushions(b)
+
     for (const b of onTable) {
       if (handlePockets(b)) {
         pocketedNow.push(b)
@@ -44,8 +47,6 @@ export function stepPhysics (balls, shot = null) {
       }
     }
     onTable = onTable.filter(b => !b.pocketed)
-
-    for (const b of onTable) handleWalls(b) // last, so no ball ends a substep outside the table
   }
 
   return pocketedNow
@@ -61,18 +62,19 @@ export function allBallsStopped (balls) {
   return balls.every(b => b.vel.x === 0 && b.vel.y === 0)
 }
 
-// If the ball is close enough to a pocket, it drops in: it stops and leaves play.
+// A ball whose center has gone past the cushion line (which it can only do through a
+// pocket's mouth) drops into the nearest pocket: it stops and leaves play.
 // Returns true if it was pocketed.
 function handlePockets (ball) {
-  for (const pocket of POCKETS) {
-    if (ball.pos.subtract(pocket).magnitude() < POCKET_RADIUS) {
-      ball.pocketed = true
-      ball.vel = new Vector(0, 0)
-      ball.pos = new Vector(pocket.x, pocket.y)
-      return true
-    }
-  }
-  return false
+  if (isOnFelt(ball.pos)) return false
+
+  const distanceTo = (pocket) => ball.pos.subtract(pocket).magnitude()
+  const pocket = POCKETS.reduce((best, p) => (distanceTo(p) < distanceTo(best) ? p : best))
+
+  ball.pocketed = true
+  ball.vel = new Vector(0, 0)
+  ball.pos = new Vector(pocket.x, pocket.y)
+  return true
 }
 
 // Ball in hand: can the cue ball be placed at `pos`?
@@ -88,7 +90,7 @@ export function isValidCueSpot (pos, cueBall, balls, area) {
 
   if (area === 'kitchen' && pos.x > HEAD_STRING_X) return false
 
-  const inPocket = POCKETS.some(pocket => pos.subtract(pocket).magnitude() < POCKET_RADIUS + r)
+  const inPocket = POCKETS.some(pocket => pos.subtract(pocket).magnitude() < pocket.radius + r * 2)
   if (inPocket) return false
 
   return balls.every(b =>
@@ -128,33 +130,45 @@ function applyFriction (ball) {
   ball.vel = ball.vel.multiply(newSpeed / speed) // same direction, new speed
 }
 
-// Keeps a ball on the table. If it has crossed an edge, put it back against that
-// wall and send it away from the wall, losing some speed like a real cushion.
-function handleWalls (ball) {
+// Bounces a ball off every cushion edge it's touching
+function handleCushions (ball) {
+  for (const segment of CUSHION_SEGMENTS) bounceOffSegment(ball, segment)
+}
+
+// If the ball overlaps this cushion edge, push it back out until it just touches, and
+// send it away from the edge, losing some speed like a real cushion. The ends of each
+// edge act as rounded points, so a ball that clips the tip of a pocket's jaw glances
+// off at an angle and can rattle out of the pocket.
+function bounceOffSegment (ball, { a, b, normal }) {
   const r = ball.radius
-  let { x, y } = ball.pos
-  let { x: vx, y: vy } = ball.vel
+  const edge = b.subtract(a)
+  const fromA = ball.pos.subtract(a)
+  const along = Vector.dot(fromA, edge) / Vector.dot(edge, edge) // 0 at a, 1 at b
 
-  // Math.abs forces the new direction to point away from the wall. Just flipping the
-  // sign could flip it twice and trap the ball in the wall.
-  if (x - r < 0) {                 // left wall
-    x = r
-    vx = Math.abs(vx) * WALL_RESTITUTION
-  } else if (x + r > TABLE_WIDTH) { // right wall
-    x = TABLE_WIDTH - r
-    vx = -Math.abs(vx) * WALL_RESTITUTION
+  let pushDirection, distance
+  if (along > 0 && along < 1) {
+    // Beside the edge: measure straight out from it. This distance is negative if the
+    // center has slipped behind the edge, so a fast ball still gets pushed back out.
+    distance = Vector.dot(fromA, normal)
+    if (distance >= r || distance <= -r) return
+    pushDirection = normal
+  } else {
+    // Past one end: measure to that end point
+    const end = along <= 0 ? a : b
+    const offset = ball.pos.subtract(end)
+    distance = offset.magnitude()
+    if (distance >= r || distance === 0) return
+    pushDirection = offset.multiply(1 / distance)
   }
 
-  if (y - r < 0) {                  // top wall
-    y = r
-    vy = Math.abs(vy) * WALL_RESTITUTION
-  } else if (y + r > TABLE_HEIGHT) { // bottom wall
-    y = TABLE_HEIGHT - r
-    vy = -Math.abs(vy) * WALL_RESTITUTION
-  }
+  ball.pos = ball.pos.add(pushDirection.multiply(r - distance))
 
-  ball.pos = new Vector(x, y)
-  ball.vel = new Vector(vx, vy)
+  // Reverse the part of the velocity heading into the cushion (scaled down by
+  // WALL_RESTITUTION) and keep the part sliding along it
+  const speedIn = Vector.dot(ball.vel, pushDirection)
+  if (speedIn < 0) {
+    ball.vel = ball.vel.subtract(pushDirection.multiply(speedIn * (1 + WALL_RESTITUTION)))
+  }
 }
 
 export function areColliding (a, b) {
