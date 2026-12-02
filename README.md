@@ -52,10 +52,11 @@ Other options: `npm run test:watch` re-runs tests as you save, and `npm run cove
 
 ## 8-Ball Pool
 
-A two-player game of 8-ball for two people taking turns on one computer. The physics, rules, and drawing are written from scratch on an HTML canvas, with no game engine.
+A game of 8-ball for two people taking turns on one computer, or against the computer. The physics, rules, and drawing are written from scratch on an HTML canvas, with no game engine.
 
 ### How to play
 
+- **Opponent:** above the scoreboard, choose **Another player** or **Computer**, and the computer's **Difficulty** (Easy, Medium, or Hard). Changing either starts a new game. Against the computer you are Player 1 and break first. On its turn the computer places the cue ball if it has ball in hand, turns the cue to its aim, pulls back, and shoots; the mouse does nothing until it's your turn again.
 - **Aim:** move the mouse. The shot preview shows the cue ball's path (bouncing off one cushion at most) and an outline of the cue ball where it will hit the first ball. From there, a solid line shows where that ball will go and a dashed line shows where the cue ball goes; longer lines mean more speed. The outline turns red with an X if the shot is a foul: hitting a ball you aren't allowed to hit first, or sending the cue ball into a pocket.
 - **Shoot:** click, then drag the mouse back (away from where you are aiming) to set the power, shown in the power bar. Release to shoot. A very short drag cancels the shot.
 - **Ball in hand:** when the cue ball has a glowing ring, drag it to move it before you shoot. Before the break it can go anywhere behind the dashed line on the left (the head string). After a foul it can go anywhere open on the table. A red ring means the spot is not allowed.
@@ -102,6 +103,7 @@ Pool/
     ├── rules.js          8-ball rules: judges each shot and returns the next game state
     ├── aim.js            Shot preview: predicts the cue ball's path and the first collision
     ├── bot.js            Computer opponent: finds pots, tests them on a copy of the table, picks the best
+    ├── computerTurn.js   Animates the computer's turn: places the cue ball, aims, pulls back, shoots
     ├── input.js          Mouse controls: aiming, power, and dragging the cue ball
     ├── drawTable.js      Draws the rails, cushions, felt, and pockets once, for render.js to reuse
     ├── drawBall.js       Draws each ball as a shaded 3D sphere, with its stripe and numbers turned as it rolls

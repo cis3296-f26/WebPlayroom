@@ -107,7 +107,9 @@ export function setupCueControls (canvas, cueBall, { canShoot, onShoot, ballInHa
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
       return
     }
-    if (!cue.dragging) return
+    // canShoot() is false on the computer's turn, when the computer is the one pulling the
+    // stick back, so letting go of the mouse then mustn't fire its shot
+    if (!cue.dragging || !canShoot()) return
     cue.dragging = false
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
 
