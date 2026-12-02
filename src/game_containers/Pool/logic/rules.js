@@ -116,6 +116,20 @@ export function evaluateShot (game, shot, onTable) {
   return { ...next, currentPlayer: opponent, message: `Player ${opponent}'s turn.${tableNote}` }
 }
 
+// Would it be legal for the player whose turn it is to hit this ball first? The shot
+// preview uses this to warn before the shot. Follows the same rules as findFoul below.
+//   onTable - numbers of the balls still on the table
+export function isLegalFirstHit (game, number, onTable) {
+  if (game.isBreak) return true // any ball may be hit first on the break
+
+  const myGroup = game.groups[game.currentPlayer]
+  const group = groupOf(number)
+  if (myGroup === null) return group !== 'eight' // open table: anything but the 8
+
+  const onTheEight = !onTable.some(n => groupOf(n) === myGroup)
+  return onTheEight ? group === 'eight' : group === myGroup
+}
+
 // Returns a short description of the foul, or null if the shot was legal
 function findFoul (game, shot, myGroup, onTheEight, scratched) {
   if (scratched) return 'scratch'

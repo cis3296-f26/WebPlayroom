@@ -56,7 +56,7 @@ A two-player game of 8-ball for two people taking turns on one computer. The phy
 
 ### How to play
 
-- **Aim:** move the mouse. The dashed line shows where the cue ball will go.
+- **Aim:** move the mouse. The shot preview shows the cue ball's path (bouncing off one cushion at most) and an outline of the cue ball where it will hit the first ball. From there, a solid line shows where that ball will go and a dashed line shows where the cue ball goes; longer lines mean more speed. The outline turns red with an X if the shot is a foul: hitting a ball you aren't allowed to hit first, or sending the cue ball into a pocket.
 - **Shoot:** click, then drag the mouse back (away from where you are aiming) to set the power, shown in the power bar. Release to shoot. A very short drag cancels the shot.
 - **Ball in hand:** when the cue ball has a glowing ring, drag it to move it before you shoot. Before the break it can go anywhere behind the dashed line on the left (the head string). After a foul it can go anywhere open on the table. A red ring means the spot is not allowed.
 - **New game** starts over at any time. When someone wins, **Play again** starts the next game.
@@ -100,6 +100,7 @@ Pool/
     ├── tableGeometry.js  The shape of the six cushions and the pocket openings between them
     ├── physics.js        Movement, friction, ball and cushion collisions, pockets, ball-in-hand spots
     ├── rules.js          8-ball rules: judges each shot and returns the next game state
+    ├── aim.js            Shot preview: predicts the cue ball's path and the first collision
     ├── input.js          Mouse controls: aiming, power, and dragging the cue ball
     ├── drawTable.js      Draws the rails, cushions, felt, and pockets once, for render.js to reuse
     ├── drawBall.js       Draws each ball as a shaded 3D sphere, with its stripe and numbers turned as it rolls

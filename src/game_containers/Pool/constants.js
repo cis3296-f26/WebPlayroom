@@ -69,6 +69,7 @@ export const MAX_PULL_DISTANCE = 150; // how far (px) you drag back for a full-p
 export const MIN_PULL_DISTANCE = 5;   // drags shorter than this cancel the shot
 export const CUE_LENGTH = 300;
 export const CUE_GAP = 4;             // space between the cue tip and the ball before pulling back
+export const AIM_PREVIEW_LENGTH = 130; // shot preview: length of a ball's path line when it gets all of the cue ball's speed
 
 // Debug
 export const DEBUG_VECTORS = false;   // true draws each ball's velocity as a yellow line

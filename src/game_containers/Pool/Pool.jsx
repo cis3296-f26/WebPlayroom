@@ -4,7 +4,7 @@ import { drawFrame } from './logic/render'
 import { stepPhysics, shoot, allBallsStopped, respotCueBall, isValidCueSpot } from './logic/physics'
 import { setupCueControls } from './logic/input'
 import { createStartingLineup, resetToStartingLineup } from './logic/startingLineup'
-import { createGame, createShotEvents, evaluateShot } from './logic/rules'
+import { createGame, createShotEvents, evaluateShot, isLegalFirstHit } from './logic/rules'
 import Scoreboard from './components/Scoreboard'
 import WinOverlay from './components/WinOverlay'
 import {
@@ -96,7 +96,11 @@ const Pool = () => {
       // The rules have already given the next player ball in hand, so they can move it from there.
       if (cueBall.pocketed && allBallsStopped(balls)) respotCueBall(cueBall, balls)
 
-      drawFrame(ctx, balls, cueBall, cue, canShoot(), gameState.ballInHand)
+      // For the shot preview: may the current player hit this ball first?
+      const isLegalTarget = (number) =>
+        isLegalFirstHit(gameState, number, balls.filter(b => !b.pocketed).map(b => b.number))
+
+      drawFrame(ctx, balls, cueBall, cue, canShoot(), gameState.ballInHand, isLegalTarget)
       frameId = requestAnimationFrame(loop)
     }
     frameId = requestAnimationFrame(loop)
