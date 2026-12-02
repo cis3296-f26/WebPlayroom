@@ -25,19 +25,23 @@ import {
 //      both balls. The cue ball must hit the target at the "ghost ball" spot, two radii
 //      behind the target on the line from the pocket. Easier pots (thin cut, short
 //      distances) are ranked first.
-//   2. Try the best few pots at a couple of strengths by running the real physics on a
-//      copy of the table, then let rules.js judge each result. Potting a ball and keeping
-//      the turn scores well, more so if the cue ball ends up with another easy pot.
-//      Fouls and losing on the 8 score badly.
+//   2. Try the best few pots at a few strengths by running the real physics on a copy of
+//      the table, then let rules.js judge each result. Potting a ball and keeping the turn
+//      scores well, more so if the cue ball ends up with another easy pot. Fouls and
+//      losing on the 8 score badly.
+//      Each shot is tried five times: dead on, aimed off to each side, and hit a little too
+//      soft and too hard, by a bit more than the bot's typical error. Its score is a
+//      weighted average, so the bot prefers shots that still work when it doesn't hit them
+//      perfectly, instead of ones that only work with exact aim and strength.
 //   3. If no pot works, try gentle safety shots at each legal ball, then shots off the
 //      cushions in every direction, and keep whichever leaves the opponent the least.
 //   4. Add some random error to the aim and strength depending on the difficulty.
 // With ball in hand, it first picks a spot for the cue ball that sets up an easy pot.
 
 export const BOT_DIFFICULTIES = {
-  easy:   { aimError: 1.8, powerError: 0.15, potsToTry: 3 },  // aimError in degrees, powerError as a fraction
-  medium: { aimError: 0.9, powerError: 0.08, potsToTry: 5 },
-  hard:   { aimError: 0.2, powerError: 0.03, potsToTry: 8 }
+  easy:   { aimError: 0.8, powerError: 0.09, potsToTry: 4 },  // aimError in degrees (typical miss), powerError as a fraction
+  medium: { aimError: 0.35, powerError: 0.05, potsToTry: 6 },
+  hard:   { aimError: 0.06, powerError: 0.015, potsToTry: 8 }
 }
 
 const MAX_SIM_STEPS = 1500     // stop a simulated shot after this many steps (25 seconds of game time)
@@ -45,15 +49,19 @@ const POCKET_AIM_DEPTH = 4     // aim this far past the felt's edge, into the po
 const MIN_CUT_COS = 0.2        // skip cuts thinner than about 78°
 const MIN_APPROACH = { corner: 0.45, side: 0.65 } // how straight a ball must head into a pocket's opening
 const SAFETY_POWERS = [0.25, 0.45]
-const KICK_DIRECTIONS = 24
+const KICK_DIRECTIONS = 16
+const POT_POWER_STEPS = [1, 1.3, 1.7] // strengths to try, as multiples of just enough to reach the pocket
+const GOOD_ENOUGH_AFTER = 3            // stop trying more pots once one this far down the list keeps the turn every time
 
 // Outcome scores
 const WIN = 100000
 const LOSE = -100000
 const KEEP_TURN = 1000
 const FOUL = -500
-const PER_EXTRA_BALL = 150     // each extra ball of its own group potted on the same shot
-const PER_NEXT_POT = 60        // each easy pot left for the bot itself (up to 4)
+// Position bonuses are kept small next to KEEP_TURN, so a shot that sometimes misses never
+// beats one that always pots just because it leaves the cue ball better
+const PER_EXTRA_BALL = 100     // each extra ball of its own group potted on the same shot
+const PER_NEXT_POT = 25        // each easy pot left for the bot itself (up to 4)
 const PER_OPPONENT_POT = -40   // each easy pot left for the opponent after a miss (up to 4)
 
 // ---------- Pockets ----------
@@ -100,7 +108,8 @@ export function chooseShot (balls, game, difficulty = 'medium', random = Math.ra
   return {
     cuePosition: plan.cuePosition ?? null,
     direction: rotate(plan.direction, aimError),
-    power: Math.min(Math.max(power, 0.05), 1)
+    power: Math.min(Math.max(power, 0.05), 1),
+    expected: plan.score ?? null // how good the bot thinks the shot is (see scoreOutcome)
   }
 }
 
@@ -117,7 +126,8 @@ function planBreak (balls, cueBall, game, random) {
 }
 
 // Ball in hand: try spots that line up straight-in pots, plus a spread of other spots,
-// keep the few with the easiest pot, and plan a full shot from each
+// keep the two with the easiest pot, and plan a full shot from each (stopping after the
+// first if it already has a reliable pot)
 function planBallInHand (balls, cueBall, game, settings) {
   const area = game.ballInHand
   const spots = []
@@ -139,7 +149,7 @@ function planBallInHand (balls, cueBall, game, settings) {
     .map(spot => ({ spot, pots: findPots(balls, game, spot) }))
     .filter(({ pots }) => pots.length > 0)
     .sort((a, b) => b.pots[0].ease - a.pots[0].ease)
-    .slice(0, 3)
+    .slice(0, 2)
 
   if (ranked.length === 0) {
     const spot = isValidCueSpot(cueBall.pos, cueBall, balls, area)
@@ -152,23 +162,43 @@ function planBallInHand (balls, cueBall, game, settings) {
   for (const { spot } of ranked) {
     const plan = planShot(balls, game, spot, settings)
     if (best === null || plan.score > best.score) best = { ...plan, cuePosition: spot }
+    if (best.score >= KEEP_TURN) break // a reliable pot from this spot: no need to try another
   }
   return best
 }
 
 // Picks the best shot with the cue ball at cuePos. Returns { direction, power, score }.
 function planShot (balls, game, cuePos, settings) {
+  // Each shot is tried dead on, then off by √3 times the bot's typical error: aimed to
+  // each side, and too soft and too hard. √3 and these weights come from the standard
+  // 3-point estimate of an average over a bell curve (dead on 2/3, each side 1/6), done
+  // for aim and strength separately and added together.
+  const aimMiss = Math.sqrt(3) * settings.aimError * Math.PI / 180
+  const powerMiss = Math.sqrt(3) * settings.powerError
+  const samples = [ // [aim offset in radians, strength multiplier, weight]
+    [0, 1, 1 / 3],
+    [aimMiss, 1, 1 / 6], [-aimMiss, 1, 1 / 6],
+    [0, 1 - powerMiss, 1 / 6], [0, 1 + powerMiss, 1 / 6]
+  ]
+
   let best = null
   const consider = (direction, power) => {
-    const score = scoreOutcome(game, simulate(balls, game, cuePos, direction, power))
+    let score = 0
+    for (const [offset, strength, weight] of samples) {
+      const outcome = simulate(balls, game, cuePos, rotate(direction, offset), Math.min(power * strength, 1))
+      score += weight * scoreOutcome(game, outcome)
+    }
     if (best === null || score > best.score) best = { direction, power, score }
   }
 
-  // 1. Pots
-  for (const pot of findPots(balls, game, cuePos).slice(0, settings.potsToTry)) {
-    for (const power of [pot.power, Math.min(pot.power * 1.5, 1)]) consider(pot.direction, power)
+  // 1. Pots, easiest first
+  const pots = findPots(balls, game, cuePos).slice(0, settings.potsToTry)
+  for (let i = 0; i < pots.length; i++) {
+    for (const step of POT_POWER_STEPS) consider(pots[i].direction, Math.min(pots[i].power * step, 1))
+    if (i + 1 >= GOOD_ENOUGH_AFTER && best.score >= KEEP_TURN) break // already have a reliable one
   }
-  if (best !== null && best.score >= KEEP_TURN) return best
+  // Keeping the turn more often than not beats any safety
+  if (best !== null && best.score >= KEEP_TURN / 2) return best
 
   // 2. Safeties: a gentle, full hit on each legal ball the cue ball can see
   const others = balls.filter(b => b.type !== 'cue' && !b.pocketed)

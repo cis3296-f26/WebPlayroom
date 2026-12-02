@@ -39,6 +39,7 @@ function renderTableLayer () {
     ctx.translate(RAIL_WIDTH, RAIL_WIDTH); // from here on, (0, 0) is the felt's top-left corner
     drawPocketOpenings(ctx);
     drawFelt(ctx);
+    drawPocketSlopes(ctx);
     drawPockets(ctx);
     drawCushions(ctx); // on top of the holes, so the jaws frame each pocket
     drawDiamonds(ctx);
@@ -170,17 +171,25 @@ function inwardNormal (start, end) {
 
 // The cushions stop short of every pocket. The gap between their jaws is the bed of the
 // table carrying on up to the hole, so the whole cushion strip is first filled with the
-// color of the felt at its shaded edge (the cushions are drawn over it afterwards). Close
-// to each hole the felt darkens, as it slopes down over the edge.
+// color of the felt at its shaded edge (the cushions are drawn over it afterwards).
 function drawPocketOpenings (ctx) {
     const C = CUSHION_WIDTH;
     ctx.save();
     ctx.fillStyle = '#0b461d';
     ctx.fillRect(-C, -C, TABLE_WIDTH + C * 2, TABLE_HEIGHT + C * 2);
+    ctx.restore();
+}
 
+// Close to each hole the felt darkens, as it slopes down over the edge. This also shades
+// the felt's corner, which reaches a little way over the big corner holes.
+function drawPocketSlopes (ctx) {
+    ctx.save();
     for (const { x, y, radius } of POCKETS) {
-        const slope = ctx.createRadialGradient(x, y, radius, x, y, radius + 12);
-        slope.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+        // Darkest just inside the hole's edge (where the felt's corner can be), fading out
+        // 12px from the rim
+        const slope = ctx.createRadialGradient(x, y, radius - 10, x, y, radius + 12);
+        slope.addColorStop(0, 'rgba(0, 0, 0, 0.75)');
+        slope.addColorStop(10 / 22, 'rgba(0, 0, 0, 0.55)'); // at the rim
         slope.addColorStop(1, 'rgba(0, 0, 0, 0)');
         ctx.beginPath();
         ctx.arc(x, y, radius + 12, 0, 2 * Math.PI);
