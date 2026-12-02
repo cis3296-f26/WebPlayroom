@@ -1,8 +1,10 @@
+/* The rails, cushions and felt are all drawn on the canvas (see logic/drawTable.js) */
 #canvas {
-    background-color: #006400;
-    border: 16px solid #5b3a1e; /* wooden rails around the felt */
-    border-radius: 12px;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    display: block;
+    max-width: 100%; /* shrink on narrow screens; input.js scales the mouse to match */
+    height: auto;
+    border-radius: 18px; /* matches the rounded corners of the drawn rails */
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
     cursor: crosshair;
     touch-action: none; /* stops touch screens from scrolling while you aim */
 }
@@ -129,13 +131,14 @@ div.pool-game-container {
 .pool-table {
     position: relative; /* lets the overlay be placed on top of the canvas */
     display: inline-block;
+    max-width: calc(100% - 2rem); /* lets the canvas shrink, with a little room at the sides */
     line-height: 0;     /* removes the small gap under the canvas */
 }
 
 .pool-overlay {
     position: absolute;
     inset: 0;
-    border-radius: 12px;
+    border-radius: 18px;
     background: rgba(0, 0, 0, 0.8);
     display: flex;
     flex-direction: column;

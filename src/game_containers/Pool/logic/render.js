@@ -2,14 +2,16 @@ import {
     BALL_RADIUS,
     TABLE_WIDTH,
     TABLE_HEIGHT,
+    CANVAS_WIDTH,
+    CANVAS_HEIGHT,
+    RAIL_WIDTH,
     CUE_LENGTH,
     CUE_GAP,
     MAX_PULL_DISTANCE,
     DEBUG_VECTORS,
-    POCKETS,
-    POCKET_RADIUS,
     HEAD_STRING_X
 } from "../constants";
+import { drawTable } from "./drawTable";
 
 // Draws one ball: solids are filled with their color, stripes are white with a colored
 // band through the middle, and every ball except the cue ball gets its number.
@@ -138,16 +140,12 @@ function drawPowerBar (ctx, cue) {
     ctx.restore();
 }
 
-// Black holes at the corners and middle of the long sides
-function drawPockets (ctx) {
-    ctx.save();
-    ctx.fillStyle = '#111';
-    for (const pocket of POCKETS) {
-        ctx.beginPath();
-        ctx.arc(pocket.x, pocket.y, POCKET_RADIUS, 0, 2 * Math.PI);
-        ctx.fill();
-    }
-    ctx.restore();
+// Soft shadow under a ball, a little down and to the right (light comes from above)
+function drawBallShadow (ctx, ball) {
+    ctx.beginPath();
+    ctx.ellipse(ball.pos.x + 2.5, ball.pos.y + 3.5, ball.radius * 1.05, ball.radius * 0.95, 0, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.fill();
 }
 
 // Faint dashed line marking the head string: on the break, the cue ball goes behind it
@@ -192,17 +190,25 @@ function drawGhostCueBall (ctx, pos, radius) {
 // showCue is true only when every ball has stopped, so the cue hides during a shot.
 // ballInHand is where the cue ball may be placed ('kitchen', 'table' or null).
 export function drawFrame(ctx, balls, cueBall, cue, showCue, ballInHand = null) {
-    ctx.clearRect(0, 0, TABLE_WIDTH, TABLE_HEIGHT)
+    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    drawTable(ctx); // rails, cushions, felt and pockets
 
-    drawPockets(ctx);
+    // Ball positions are measured from the felt's corner, so shift everything else by the rail
+    ctx.save();
+    ctx.translate(RAIL_WIDTH, RAIL_WIDTH);
+
     if (showCue && ballInHand === 'kitchen') drawHeadString(ctx);
 
     // While the cue ball is being moved, hide the aim line and stick so they don't get in the way
     const aiming = showCue && !cue.placing;
     if (aiming) drawAimLine(ctx, cueBall, cue);
 
-    for(const ball of balls) {
-        if (ball.pocketed) continue; // out of play, so don't draw it on the table
+    const onTable = balls.filter(ball => !ball.pocketed); // pocketed balls are out of play, so don't draw them
+
+    // All shadows first, so no shadow is drawn on top of a neighboring ball
+    for (const ball of onTable) drawBallShadow(ctx, ball);
+
+    for (const ball of onTable) {
         drawBall(ctx, ball);
         if (DEBUG_VECTORS) drawVector(ball.pos, ball.vel, 'yellow', ctx, 10)
     }
@@ -216,4 +222,6 @@ export function drawFrame(ctx, balls, cueBall, cue, showCue, ballInHand = null) 
         drawCueStick(ctx, cueBall, cue);
         drawPowerBar(ctx, cue);
     }
+
+    ctx.restore();
 }

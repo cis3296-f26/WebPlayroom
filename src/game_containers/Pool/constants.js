@@ -8,6 +8,14 @@ export const HEAD_STRING_X = TABLE_WIDTH * 0.25;  // on the break, the cue ball 
 export const CUE_START_X = HEAD_STRING_X;         // the cue ball starts on the head string
 export const RACK_APEX_X = TABLE_WIDTH * 0.75;    // the "foot spot," where the 1 ball goes
 
+// Rails: the frame drawn around the felt. Ball positions are measured from the felt's
+// top-left corner, so the canvas is bigger than the table by a rail on every side and
+// the renderer and mouse input shift by RAIL_WIDTH.
+export const RAIL_WIDTH = 44;    // felt edge to canvas edge, cushion included
+export const CUSHION_WIDTH = 12; // the green rubber strip between the felt and the wood
+export const CANVAS_WIDTH = TABLE_WIDTH + RAIL_WIDTH * 2;   // 1088
+export const CANVAS_HEIGHT = TABLE_HEIGHT + RAIL_WIDTH * 2; // 588
+
 // Balls
 export const BALL_RADIUS = 10;
 

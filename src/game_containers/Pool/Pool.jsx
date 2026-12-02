@@ -8,8 +8,8 @@ import { createGame, createShotEvents, evaluateShot } from './logic/rules'
 import Scoreboard from './components/Scoreboard'
 import WinOverlay from './components/WinOverlay'
 import {
-  TABLE_WIDTH,
-  TABLE_HEIGHT,
+  CANVAS_WIDTH,
+  CANVAS_HEIGHT,
   STEP_MS,
   MAX_FRAME_MS
 } from './constants'
@@ -115,7 +115,7 @@ const Pool = () => {
 
       {/* The wrapper lets the win screen sit on top of the canvas */}
       <div className='pool-table'>
-        <canvas ref={canvasRef} id='canvas' width={TABLE_WIDTH} height={TABLE_HEIGHT}></canvas>
+        <canvas ref={canvasRef} id='canvas' width={CANVAS_WIDTH} height={CANVAS_HEIGHT}></canvas>
         {game.winner !== null && (
           <WinOverlay winner={game.winner} message={game.message} onPlayAgain={restart} />
         )}
