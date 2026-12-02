@@ -1,7 +1,8 @@
 import { useLayoutEffect, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import crossedShotguns from './assets/buckshot-crossed-shotguns.png'
 
-function GameHub({ connect4Theme = false, poolTheme = false }) {
+function GameHub({ connect4Theme = false, poolTheme = false, buckshotTheme = false, snakeTheme = false, countryTheme = false }) {
   const board = useRef(null)
   const drag = useRef(null)
 
@@ -67,7 +68,119 @@ function GameHub({ connect4Theme = false, poolTheme = false }) {
       }
       view.querySelector('.hub-links').style.backgroundImage = `url(${canvas.toDataURL()}), radial-gradient(ellipse, #1b604b, #103c31)`
     }
-  }, [connect4Theme, poolTheme])
+
+    if (buckshotTheme) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 900
+      canvas.height = 700
+      const ctx = canvas.getContext('2d')
+      ctx.globalAlpha = 0.65
+      for (let i = 0; i < 48; i++) {
+        ctx.save()
+        ctx.translate(Math.random() * 900, Math.random() * 700)
+        ctx.rotate(Math.random() * Math.PI * 2)
+        ctx.fillStyle = i % 2 === 0 ? '#963e30' : '#8e8b73'
+        ctx.fillRect(-7, -17, 14, 29)
+        ctx.fillStyle = '#171912'
+        ctx.fillRect(-7, -17, 14, 3)
+        ctx.fillStyle = '#aa8c50'
+        ctx.fillRect(-9, 12, 18, 6)
+        ctx.restore()
+      }
+      view.querySelector('.hub-links').style.backgroundImage = `url(${canvas.toDataURL()}), repeating-linear-gradient(0deg, #00000016 0 1px, transparent 1px 3px)`
+    }
+
+    if (snakeTheme) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 1000
+      canvas.height = 700
+      const ctx = canvas.getContext('2d')
+      const snakes = [[100, 100], [680, 140], [260, 510], [780, 540]]
+      const body = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [3, 2]]
+      snakes.forEach(([x, y], index) => {
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.rotate(index * Math.PI / 2)
+        for (const [col, row] of body) {
+          ctx.fillStyle = '#4caf50'
+          ctx.fillRect(col * 20, row * 20, 18, 18)
+          ctx.fillStyle = '#98d875'
+          ctx.fillRect(col * 20 + 3, row * 20 + 2, 12, 3)
+        }
+        ctx.fillStyle = '#efffd8'
+        ctx.fillRect(72, 43, 4, 4)
+        ctx.fillRect(72, 51, 4, 4)
+        ctx.fillStyle = '#142819'
+        ctx.fillRect(74, 44, 2, 2)
+        ctx.fillRect(74, 52, 2, 2)
+        ctx.restore()
+      })
+      for (const [x, y] of [[360, 160], [870, 300], [120, 390], [530, 450], [640, 620], [400, 660]]) {
+        ctx.fillStyle = '#d95047'
+        ctx.fillRect(x, y, 20, 16)
+        ctx.fillRect(x + 3, y - 3, 14, 22)
+        ctx.fillStyle = '#f28a72'
+        ctx.fillRect(x + 4, y + 2, 4, 5)
+        ctx.fillStyle = '#a2cf71'
+        ctx.fillRect(x + 10, y - 10, 3, 7)
+        ctx.fillRect(x + 13, y - 10, 7, 4)
+      }
+      view.querySelector('.hub-links').style.backgroundImage = `url(${canvas.toDataURL()}), linear-gradient(#8fb56512 1px, transparent 1px), linear-gradient(90deg, #8fb56512 1px, transparent 1px)`
+    }
+
+    if (countryTheme) {
+      const canvas = document.createElement('canvas')
+      canvas.width = 960
+      canvas.height = 720
+      const ctx = canvas.getContext('2d')
+      const flags = [
+        { colors: ['#0055a4', '#fff', '#ef4135'], vertical: true }, // France
+        { colors: ['#009246', '#fff', '#ce2b37'], vertical: true }, // Italy
+        { colors: ['#111', '#dd0000', '#ffce00'] }, // Germany
+        { colors: ['#ae1c28', '#fff', '#21468b'] }, // Netherlands
+        { colors: ['#111', '#fdda24', '#ef3340'], vertical: true }, // Belgium
+        { colors: ['#169b62', '#fff', '#ff883e'], vertical: true }, // Ireland
+        { colors: ['#0057b7', '#ffd700'] }, // Ukraine
+        { colors: ['#fff'], circle: true }, // Japan
+        { colors: ['#fff', '#dc143c'] }, // Poland
+        { colors: ['#ed2939', '#fff', '#ed2939'] }, // Austria
+        { colors: ['#fdb913', '#006a44', '#c1272d'] }, // Lithuania
+        { colors: ['#4891d9', '#111', '#fff'] }, // Estonia
+        { colors: ['#fff', '#00966e', '#d62612'] }, // Bulgaria
+        { colors: ['#008751', '#fff', '#008751'], vertical: true }, // Nigeria
+        { colors: ['#002b7f', '#fcd116', '#ce1126'], vertical: true }, // Romania
+      ]
+      for (let row = 0; row < 6; row++) {
+        for (let col = 0; col < 6; col++) {
+          const flag = flags[(row * 6 + col) % flags.length]
+          const x = col * 160 + 48 + (row % 2) * 32
+          const y = row * 120 + 48
+          const count = flag.colors.length
+          ctx.save()
+          ctx.beginPath()
+          ctx.roundRect(x, y, 30, 20, 3)
+          ctx.clip()
+          flag.colors.forEach((color, i) => {
+            ctx.fillStyle = color
+            if (flag.vertical) ctx.fillRect(x + i * 30 / count, y, 30 / count, 20)
+            else ctx.fillRect(x, y + i * 20 / count, 30, 20 / count)
+          })
+          if (flag.circle) {
+            ctx.fillStyle = '#bc002d'
+            ctx.beginPath()
+            ctx.arc(x + 15, y + 10, 5, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          ctx.restore()
+          ctx.strokeStyle = '#00000018'
+          ctx.beginPath()
+          ctx.roundRect(x, y, 30, 20, 3)
+          ctx.stroke()
+        }
+      }
+      view.querySelector('.hub-links').style.backgroundImage = `url(${canvas.toDataURL()})`
+    }
+  }, [connect4Theme, poolTheme, buckshotTheme, snakeTheme, countryTheme])
 
   function startDrag(event) {
     if (!event.isPrimary || event.button !== 0) return
@@ -100,7 +213,7 @@ function GameHub({ connect4Theme = false, poolTheme = false }) {
 
   return (
     <div
-      className={'game-container' + (connect4Theme ? ' connect4-theme' : '') + (poolTheme ? ' pool-theme' : '')}
+      className={'game-container' + (connect4Theme ? ' connect4-theme' : '') + (poolTheme ? ' pool-theme' : '') + (buckshotTheme ? ' buckshot-theme' : '') + (snakeTheme ? ' snake-theme' : '') + (countryTheme ? ' country-theme' : '')}
       ref={board}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
@@ -120,6 +233,7 @@ function GameHub({ connect4Theme = false, poolTheme = false }) {
       <div className="hub-links">
         <div style={{ gridArea: '2 / 2' }}>
           <h2>WebPlayroom</h2>
+          {buckshotTheme && <img className="crossed-shotguns" src={crossedShotguns} alt="" draggable="false" />}
           <p>Drag around and choose a game to play.</p>
         </div>
         <Link to="/snake" className="game-button" style={{ gridArea: '1 / 1' }}>Snake</Link>
