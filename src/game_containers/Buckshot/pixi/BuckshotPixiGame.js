@@ -4,7 +4,6 @@ import { GameLog } from '../../../GameLogic/BRLP_Logic/GameLog.js';
 import { W, H, RESOLUTION, prizeFor, roundForStage, formatMoney } from './config.js';
 import { Tweens } from './tween.js';
 import { Assets } from './assets.js';
-import { ClipPlayer } from './ClipPlayer.js';
 import { Stage } from './Stage.js';
 import { Screens } from './Screens.js';
 import { Director } from './Director.js';
@@ -37,21 +36,15 @@ export class BuckshotPixiGame {
 
         this.tweens = new Tweens(app.ticker);
         this.assets = new Assets(app);
-        this.clips = new ClipPlayer(app, this.tweens);
 
-        const loading = makeText('LOADING 0%', { size: 40 });
+        const loading = makeText('LOADING 0%', { size: 60 });
         loading.position.set(W / 2, H / 2);
         app.stage.addChild(loading);
-        const progress = { a: 0, b: 0 };
-        const report = () => { loading.text = `LOADING ${Math.round(((progress.a + progress.b) / 2) * 100)}%`; };
-        await Promise.all([
-            this.assets.load((p) => { progress.a = p; report(); }),
-            this.clips.preload((p) => { progress.b = p; report(); }),
-        ]);
+        await this.assets.load((p) => { loading.text = `LOADING ${Math.round(p * 100)}%`; });
         if (this.destroyed) return this.#teardown();
         loading.destroy();
 
-        this.stage = new Stage({ app, assets: this.assets, tweens: this.tweens, clips: this.clips });
+        this.stage = new Stage({ app, assets: this.assets, tweens: this.tweens });
         this.screens = new Screens({ layer: this.stage.screenLayer, assets: this.assets, tweens: this.tweens });
         this.stage.setHudVisible(false);
         window.addEventListener('keydown', this.onKey);
@@ -71,8 +64,7 @@ export class BuckshotPixiGame {
         this.stage?.destroy();
         try { this.app?.destroy({ removeView: true }, { children: true }); } catch (e) { /* already gone */ }
         this.assets?.destroy();
-        this.clips?.destroy();
-        this.app = this.tweens = this.stage = this.assets = this.clips = this.director = null;
+        this.app = this.tweens = this.stage = this.assets = this.director = null;
     }
 
     // ================================================================= run flow
@@ -89,13 +81,12 @@ export class BuckshotPixiGame {
         this.director?.destroy();
         await s.blackout(true, 350);
         if (this.destroyed) return;
-        await this.clips.release(0);
         this.screens.clear();
 
         const stageNo = this.run.stage;
         const game = new BuckshotGame(new GameLog(), { round: roundForStage(stageNo) });
         this.stats = new StatsTracker(game.log);
-        s.resetForGame({ game, stage: stageNo, prizeText: `PLAYING FOR ${formatMoney(prizeFor(stageNo))}` });
+        s.resetForGame({ game });
         s.setHudVisible(true);
         await s.blackout(false, 450);
         if (this.destroyed) return;
@@ -115,7 +106,6 @@ export class BuckshotPixiGame {
         await this.tweens.wait(700);                       // let the last frame of the death clip linger
         await s.blackout(true, 900);
         if (this.destroyed) return;
-        await this.clips.release(0);
         s.setHudVisible(false);
         await this.screens.stats({
             heading: 'GAME OVER',
@@ -144,6 +134,7 @@ export class BuckshotPixiGame {
                     { id: 'take', label: `KEEP ${formatMoney(prize)}` },
                 ],
                 extra: `Double or nothing: ${formatMoney(next)}`,
+                prizeText: formatMoney(prize),
             });
             if (this.destroyed) return;
             if (choice === 'double') {
@@ -169,22 +160,22 @@ export class BuckshotPixiGame {
         await this.#briefcaseSequence({
             sub: `You take home ${formatMoney(prize)}`,
             buttons: [{ id: 'again', label: 'PLAY AGAIN' }],
+            prizeText: formatMoney(prize),
         });
         if (this.destroyed) return;
         this.run.stage = 1;
         await this.#newGame();
     }
 
-    // case lowers -> click both shackles -> case-opening video -> fade to black -> stats. Resolves with the clicked button id.
-    async #briefcaseSequence({ sub, buttons, extra }) {
+    // case lowers -> click both shackles -> case opens -> fade to black -> stats. Resolves with the clicked button id.
+    async #briefcaseSequence({ sub, buttons, extra, prizeText }) {
         const s = this.stage;
         await s.briefcaseLower();
         await s.unlockShackles();
         if (this.destroyed) return null;
-        await s.playClip(['briefcase_open'], { hold: true });
+        await s.briefcaseOpen(prizeText);
         await s.blackout(true, 700);
         if (this.destroyed) return null;
-        await this.clips.release(0);
         s.setHudVisible(false);
         return this.screens.stats({
             heading: 'CONGRATULATIONS',
@@ -194,17 +185,14 @@ export class BuckshotPixiGame {
         });
     }
 
-    // From the black stats screen: the case-closing video fades in, then the case sprite lifts away.
+    // From the black stats screen: fade back in on the open case, close it, and lift it away.
     async #closeBriefcase() {
         const s = this.stage;
         this.screens.clear();                               // the fade rectangle is still fully black
-        s.setBriefcaseDown(true);                           // the still underneath = "case closed on the table"
-        const playing = s.playClip(['briefcase_close'], { hold: true });
-        await s.wait(60);
+        s.setHudVisible(true);
+        s.setBriefcaseDown(true, true);                     // open case on the table
         await s.blackout(false, 500);
-        await playing;
-        if (this.destroyed) return;
-        await s.releaseClip();
+        await s.briefcaseClose();
         await s.briefcaseRaise();
     }
 }

@@ -103,7 +103,6 @@ export class Director {
 
         switch (e.type) {
             case 'GAME_START':
-                await s.playClip(['intro']);
                 break;
 
             case 'RELOAD':
@@ -119,11 +118,13 @@ export class Director {
                 break;
 
             case 'TURN_SKIPPED':
+                s.note(`${who(e.target)} ${e.target === 'player' ? 'are' : 'is'} handcuffed: turn skipped`);
                 s.setStatus(e.target, { handcuffed: false });
                 await s.toast(`${who(e.target)} ${e.target === 'player' ? 'are' : 'is'} handcuffed. Turn skipped.`);
                 break;
 
             case 'ITEM_USED':
+                s.note(`${who(e.by)} used ${e.itemName}`);
                 if (e.by === 'dealer') s.toast(`Dealer uses ${e.itemName}`, 1100);
                 await s.takeItem(e.by, e.uid);
                 break;
@@ -142,20 +143,23 @@ export class Director {
 
             case 'SHELL_REVEALED':
                 // The log records the truth, so the "may the human see it?" decision is made HERE.
-                if (e.by === 'player') await s.revealShell(e.shell, e.position);
-                else await s.toast('The dealer peeks at the chamber', 1200);
+                if (e.by === 'player') { s.note(`Shell ${e.position} is ${e.shell.toUpperCase()}`); await s.revealShell(e.shell, e.position); }
+                else { s.note('The dealer peeked at a shell'); await s.toast('The dealer peeks at the chamber', 1200); }
                 break;
 
             case 'POLARITY_REVERSED':
+                s.note('Polarity reversed: the current shell flipped');
                 await s.flashShotgun();
                 break;
 
             case 'SHELL_EJECTED':
+                s.note(`Ejected a ${e.shell.toUpperCase()} shell`);
                 await s.ejectShell(e.shell);
                 break;
 
             case 'BARREL_SAWED':
                 this.sawed = true;
+                s.note('Barrel sawed off: double damage');
                 s.setSawed(true);
                 await s.flashShotgun(0xffaa33);
                 break;
@@ -171,10 +175,12 @@ export class Director {
                 break;
 
             case 'HEALED':
+                s.note(`${who(e.target)} healed ${e.amount}`);
                 await s.hpChange(e.target, e.health, maxHp(e.target), +e.amount);
                 break;
 
             case 'HANDCUFFED':
+                s.note(`${who(e.target)} ${e.target === 'player' ? 'were' : 'was'} handcuffed`);
                 s.setStatus(e.target, { handcuffed: true });
                 await s.wait(TIMING.beat);
                 break;
@@ -198,29 +204,8 @@ export class Director {
     }
 
     async #reload(e) {
-        const s = this.stage;
-        if (s.itemsShown) await s.setItemsVisible(false);
-        await s.playClip(['reload'], {
-            cues: { shellsIn: () => s.showShells(e.live, e.blank), shellsOut: () => s.hideShells() },
-        });
-        await s.hideShells();
-        await s.setItemsVisible(true);
-    }
-
-    // Which video to play for a shot. Each list is a fallback chain; the first file that exists wins.
-    #shotClips({ shooter, aimedAtSelf, hitSelf, live, lethal, bounced }) {
-        const other = shooter === 'player' ? 'dealer' : 'player';
-        if (bounced) {
-            if (lethal) return shooter === 'player' ? ['player_kill_dealer'] : ['dealer_kill_player', 'player_death'];
-            return [`${shooter}_helmet_bounce`, `${shooter}_shoot_${other}_live`];
-        }
-        if (!live) return [aimedAtSelf ? `${shooter}_shoot_self_blank` : `${shooter}_shoot_${other}_blank`];
-        if (lethal) {
-            const victim = hitSelf ? shooter : other;
-            if (victim === 'dealer') return shooter === 'player' ? ['player_kill_dealer'] : ['dealer_die_self', 'player_kill_dealer'];
-            return shooter === 'player' ? ['player_death'] : ['dealer_kill_player', 'player_death'];
-        }
-        return [aimedAtSelf ? `${shooter}_shoot_self_live` : `${shooter}_shoot_${other}_live`];
+        this.stage.note(`Loaded: ${e.live} LIVE, ${e.blank} BLANK`);
+        await this.stage.reloadAnimation(e.live, e.blank);
     }
 
     async #shot(e) {
@@ -229,35 +214,24 @@ export class Director {
         const lethal = next?.type === 'DAMAGE' && next.health <= 0;      // DAMAGE follows SHOT_FIRED in the log
         const bounced = this.bounce;
         this.bounce = false;
-        const hitSelf = e.by === e.target;
-        const victim = e.target;
-        const names = this.#shotClips({
-            shooter: e.by, aimedAtSelf: bounced || hitSelf, hitSelf, live: e.shell === 'live', lethal, bounced,
-        });
-        const chain = this.sawed ? names.flatMap((n) => [`${n}_sawed`, n]) : names;
-        this.sawed = false;
+        const aimedAtSelf = bounced || e.by === e.target;
+        const at = aimedAtSelf ? 'self' : 'other';
+        const victim = e.target;                                         // who actually takes the hit
+
+        const who2 = victim === 'player' ? 'you' : 'the dealer';
+        const aimed = aimedAtSelf && !bounced ? (e.by === 'player' ? 'yourself' : 'himself') : who2;
+        s.note(`${who(e.by)} shot ${aimed}: ${e.shell.toUpperCase()}${bounced ? ' (bounced)' : ''}`);
 
         s.setPick(null);
-        if (!this.aiming && s.itemsShown) await s.setItemsVisible(false);   // the video starts on an item-free table
-        this.aiming = false;
         s.showAim(false);
+        if (this.aiming) await s.aimGun(e.by, at);                       // the player is already holding it
+        else await s.takeGun(e.by, at);                                  // the dealer walks to the table and picks it up
+        this.aiming = false;
 
-        if (lethal && victim === 'player') {
-            await s.playClip(chain, { hold: true });                         // stays on screen; the game-over flow fades it to black
-            s.setSawed(false);
-            return;
-        }
-        if (lethal && victim === 'dealer') {
-            await s.playClip(chain, { hold: true });
-            s.setSawed(false);
-            await s.setDealerVisible(false, 0);                              // the still scene underneath now has no dealer
-            await s.releaseClip();
-            return;
-        }
-        await s.playClip(chain);
+        await s.fire({ who: e.by, live: e.shell === 'live', victim, lethal, bounced });
         s.setSawed(false);
-        const reloadComing = this.queue.some((q) => q.type === 'RELOAD');
-        if (!reloadComing) await s.setItemsVisible(true);                    // (the reload clip would only hide them again)
+        if (lethal && victim === 'player') return;                       // you are dead: the game-over flow takes over
+        await s.returnGun(e.by);
     }
 
     // ================================================================= player input
@@ -303,9 +277,7 @@ export class Director {
         this.#cancelPick();
         this.#setPhase('busy');
         const s = this.stage;
-        await s.setItemsVisible(false);
-        const names = this.sawed ? ['shotgun_pickup_sawed', 'shotgun_pickup'] : ['shotgun_pickup'];
-        await s.playClip(names, { hold: true });    // ends on the aiming pose and STAYS there
+        await s.takeGun('player', 'other');          // your hand grabs the shotgun and points it at the dealer
         if (this.destroyed) return;
         this.aiming = true;
         this.#setPhase('aiming');
@@ -323,10 +295,8 @@ export class Director {
         const s = this.stage;
         this.#setPhase('busy');
         s.showAim(false);
-        const played = await s.playClip(['shotgun_putdown']);   // optional clip
-        if (!played) await s.releaseClip();
+        await s.returnGun('player');
         this.aiming = false;
-        await s.setItemsVisible(true);
         if (!this.destroyed) this.#setPhase('player');
     }
 

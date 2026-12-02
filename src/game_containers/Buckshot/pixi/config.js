@@ -1,163 +1,145 @@
 // ============================================================================
 //  config.js  -  EVERYTHING you will want to tweak lives in this file.
 //
-//  * TEXTURES  -> which image file each sprite uses (drop PNGs into public/buckshot/images/)
-//  * CLIPS     -> which video file each cutscene uses (drop MP4s into public/buckshot/videos/)
-//  * LAYOUT    -> where things sit on the 1280x720 canvas
-//  * TIMING    -> how long things take
+//  SCREEN (1920x1080)
+//     x 0..640     TOP-DOWN PANEL : top-down table, clickable items, shotgun, aim buttons, notes
+//     x 640..1920  SCENE          : the dealer, the table in front of him, hands, shotgun, animations
+//     top / bottom strips         : dealer HP bar / your HP bar
 //
-//  Any texture/clip whose file is missing is replaced by a labelled placeholder, so the whole game
-//  is playable right now and gets nicer file by file as you add art. Press  D  in-game for the debug overlay.
+//  * TEXTURES -> which PNG each sprite uses (public/buckshot/images/). A missing file becomes a labelled placeholder.
+//  * LAYOUT   -> where everything sits
+//  * TIMING   -> how long animations take
+//  * FONT / FONT_MONO -> the two fonts used by every piece of text
 // ============================================================================
 
-export const W = 1280;
-export const H = 720;
-export const RESOLUTION = 1;                 // 1 = fastest. Raise to 2 for crisper text/vectors on HiDPI screens.
-export const ASSET_ROOT = '/buckshot';       // served from  public/buckshot/  (Vite/CRA). Change if your static folder differs.
+export const W = 1920;
+export const H = 1080;
+export const RESOLUTION = 1;                 // 1 = fastest. 2 = sharper on HiDPI screens but ~4x the pixels.
+export const ASSET_ROOT = '/buckshot';       // served from  public/buckshot/
+
+// ---------------------------------------------------------------- fonts
+export const FONT = 'Impact, "Arial Black", sans-serif';       // headings, buttons
+export const FONT_MONO = '"Courier New", monospace';           // notes, toasts, stats, tooltips
 
 // ---------------------------------------------------------------- run / money
-export const PRIZE_BASE = 70000;                          // payout for winning stage 1; doubles every stage after
+export const PRIZE_BASE = 70000;                              // payout for winning stage 1; doubles every stage after
 export const prizeFor = (stage) => PRIZE_BASE * 2 ** (stage - 1);
 export const roundForStage = (stage) => Math.min(stage, 3);   // feeds Shotgun.initializeBullets(): bigger shell counts at higher stages
 export const formatMoney = (n) => '$' + n.toLocaleString('en-US');
 
 // ---------------------------------------------------------------- textures
-// size = placeholder size AND the size items are fitted into. Real PNGs may be any size; they are used as-is.
-// Everything is centred (anchor 0.5) on its LAYOUT position.
-const item = (id, color) => [`item_${id}`, { src: `images/items/${id}.png`, size: [110, 110], color, label: id.replace('_', '\n') }];
+// size = placeholder size (used only if the PNG is missing). Real PNGs can be any size and are used as-is,
+// except items which are scaled to fit ITEM_BOX.
+const item = (id, color) => [`item_${id}`, { src: `images/items/${id}.png`, size: [256, 256], color, label: id.replace('_', '\n') }];
 
 export const TEXTURES = {
-    bg_table:            { src: 'images/bg_table.png',            size: [1280, 720], color: 0x2a211b, label: 'bg_table (1280x720)\nstill of the table, NO items, NO dealer' },
-    bg_title:            { src: 'images/bg_title.png',            size: [1280, 720], color: 0x0b0b10, label: 'bg_title' },
-    dealer:              { src: 'images/dealer.png',              size: [420, 520],  color: 0x4a4a5a, label: 'dealer' },
-    dealer_helmet:       { src: 'images/dealer_helmet.png',       size: [200, 130],  color: 0x6a8a6a, label: 'dealer\nhelmet' },
-    shotgun_table:       { src: 'images/shotgun_table.png',       size: [440, 110],  color: 0x6b4a2b, label: 'shotgun_table\n(click me)' },
-    shotgun_table_sawed: { src: 'images/shotgun_table_sawed.png', size: [330, 110],  color: 0x8b5a2b, label: 'shotgun_table_sawed' },
-    hand_open:           { src: 'images/hand_open.png',           size: [200, 260],  color: 0xd9b38c, label: 'hand_open' },
-    hand_grab:           { src: 'images/hand_grab.png',           size: [200, 260],  color: 0xc99a70, label: 'hand_grab' },
-    dealer_hand_open:    { src: 'images/dealer_hand_open.png',    size: [200, 260],  color: 0x9aa0b4, label: 'dealer_hand_open' },
-    dealer_hand_grab:    { src: 'images/dealer_hand_grab.png',    size: [200, 260],  color: 0x8a90a4, label: 'dealer_hand_grab' },
-    shell_live:          { src: 'images/shell_live.png',          size: [44, 120],   color: 0xc0392b, label: 'LIVE' },
-    shell_blank:         { src: 'images/shell_blank.png',         size: [44, 120],   color: 0x2e6fb0, label: 'BLANK' },
-    table_hole:          { src: 'images/table_hole.png',          size: [260, 90],   color: 0x050505, label: 'table_hole' },
-    hp_full:             { src: 'images/hp_full.png',             size: [44, 44],    color: 0x3ddc84, label: 'HP' },
-    hp_empty:            { src: 'images/hp_empty.png',            size: [44, 44],    color: 0x333a36, label: '' },
-    icon_helmet:         { src: 'images/icon_helmet.png',         size: [44, 44],    color: 0x6a8a6a, label: 'helm' },
-    icon_handcuffs:      { src: 'images/icon_handcuffs.png',      size: [44, 44],    color: 0xb0b0b0, label: 'cuff' },
-    briefcase_hand:      { src: 'images/briefcase_hand.png',      size: [560, 420],  color: 0x3b3b3b, label: 'briefcase_hand\n(hand lowering a closed case)' },
-    shackle_closed:      { src: 'images/shackle_closed.png',      size: [120, 120],  color: 0x777777, label: 'shackle\nclosed' },
-    shackle_open:        { src: 'images/shackle_open.png',        size: [120, 120],  color: 0x44aa66, label: 'shackle\nopen' },
+    bg_scene:       { src: 'images/bg_scene.png',       size: [1280, 1080], color: 0x1c2420, label: 'bg_scene (1280x1080)' },
+    bg_topdown:     { src: 'images/bg_topdown.png',     size: [640, 1080],  color: 0x1a3a2c, label: 'bg_topdown (640x1080)' },
+    bg_title:       { src: 'images/bg_title.png',       size: [1920, 1080], color: 0x0b0b10, label: 'bg_title' },
+    dealer:         { src: 'images/dealer.png',         size: [500, 580],   color: 0x4a4a5a, label: 'dealer' },
+    dealer_helmet:  { src: 'images/dealer_helmet.png',  size: [330, 210],   color: 0x6a8a6a, label: 'helmet' },
+    shotgun:        { src: 'images/shotgun.png',        size: [560, 130],   color: 0x6b4a2b, label: 'shotgun (barrel points RIGHT)' },
+    shotgun_sawed:  { src: 'images/shotgun_sawed.png',  size: [430, 130],   color: 0x8b5a2b, label: 'shotgun_sawed' },
+    hand_open:        { src: 'images/hand_open.png',        size: [240, 460], color: 0xd9b38c, label: 'hand_open\n(fingers point UP)' },
+    hand_grab:        { src: 'images/hand_grab.png',        size: [240, 460], color: 0xc99a70, label: 'hand_grab' },
+    dealer_hand_open: { src: 'images/dealer_hand_open.png', size: [240, 460], color: 0x9aa0b4, label: 'dealer_hand_open\n(fingers point DOWN)' },
+    dealer_hand_grab: { src: 'images/dealer_hand_grab.png', size: [240, 460], color: 0x8a90a4, label: 'dealer_hand_grab' },
+    shell_live:     { src: 'images/shell_live.png',     size: [60, 170],   color: 0xc0392b, label: 'LIVE' },
+    shell_blank:    { src: 'images/shell_blank.png',    size: [60, 170],   color: 0x2e6fb0, label: 'BLANK' },
+    table_hole:     { src: 'images/table_hole.png',     size: [340, 120],  color: 0x050505, label: 'hole' },
+    icon_helmet:    { src: 'images/icon_helmet.png',    size: [96, 96],    color: 0x6a8a6a, label: 'helm' },
+    icon_handcuffs: { src: 'images/icon_handcuffs.png', size: [96, 96],    color: 0xb0b0b0, label: 'cuff' },
+    briefcase_closed: { src: 'images/briefcase_closed.png', size: [560, 380], color: 0x3b2a20, label: 'briefcase_closed' },
+    briefcase_open:   { src: 'images/briefcase_open.png',   size: [640, 470], color: 0x2a4a30, label: 'briefcase_open' },
+    shackle_closed: { src: 'images/shackle_closed.png', size: [160, 160],  color: 0x777777, label: 'shackle\nclosed' },
+    shackle_open:   { src: 'images/shackle_open.png',   size: [160, 160],  color: 0x44aa66, label: 'shackle\nopen' },
     ...Object.fromEntries([
         item('magnifying_glass', 0x4aa3a3), item('polarizer', 0xa34aa3), item('helmet', 0x6a8a6a), item('saw', 0xa3a34a),
         item('beer', 0xc9a227), item('adrenaline', 0xd35470), item('duplicator', 0x5470d3), item('burner_phone', 0x555566),
         item('cigarettes', 0xcfcfcf), item('handcuffs', 0x999999),
     ]),
 };
-export const ITEM_BOX = 110;   // item textures are scaled to fit inside this square
+export const ITEM_BOX = 120;   // item textures are scaled to fit inside this square (before the per-slot scale below)
 
-// ---------------------------------------------------------------- video clips
-// src      : file under public/buckshot/
-// optional : if the file is missing the clip is silently skipped (no placeholder). Required clips show a placeholder instead.
-// cues     : named moments (seconds) the game reacts to while the clip plays
-// placeholderMs : how long the placeholder lasts when the real file is missing
-//
-// Every clip named  player_* / dealer_* / shotgun_pickup  automatically also looks for a  <name>_sawed  variant
-// (e.g. videos/player_shoot_dealer_live_sawed.mp4) which is used when the barrel is sawed off. Totally optional.
-const clip = (name, extra = {}) => [name, { src: `videos/${name}.mp4`, placeholderMs: 1400, ...extra }];
-
-export const CLIPS = Object.fromEntries([
-    // -- round setup
-    clip('intro',  { optional: true, placeholderMs: 900 }),                                  // dealer sits down / lights come up (optional)
-    clip('reload', { cues: { shellsIn: 1.1, shellsOut: 2.6 }, placeholderMs: 3200 }),         // shell container opens; game draws the shells at "shellsIn", removes them at "shellsOut"
-
-    // -- player shooting. Every one starts on the "aiming at dealer" pose and ends on the normal table view (gun on the table).
-    clip('shotgun_pickup'),                    // starts on table view (items hidden), ends on the aiming pose. The last frame is HELD while you choose a target.
-    clip('shotgun_putdown', { optional: true }),   // aiming pose -> table view (when you click "Put down"). Skipped if missing.
-    clip('player_shoot_dealer_live'),          // live shell at dealer, dealer SURVIVES: recoil, put gun down
-    clip('player_shoot_dealer_blank'),         // blank at dealer: put gun down
-    clip('player_shoot_self_blank'),           // blank at yourself: turn gun round, put it down
-    clip('player_shoot_self_live'),            // live at yourself, you SURVIVE (2+ HP before the shot): resuscitated, back to table view
-    clip('player_kill_dealer'),                // live shell that KILLS the dealer: dealer shot off screen and does not return. Ends on the table WITHOUT the dealer.
-    clip('player_death'),                      // live shell that KILLS YOU (shot at yourself, or dealer shoots you). Ends black-ish; game over screen follows.
-    clip('player_helmet_bounce', { optional: true }),   // you shoot yourself wearing a helmet, live shell bounces into the dealer (falls back to player_shoot_dealer_live)
-
-    // -- dealer shooting (dealer picks up the gun himself)
-    clip('dealer_shoot_player_live'),          // you take a live shell and survive
-    clip('dealer_shoot_player_blank'),
-    clip('dealer_shoot_self_blank'),
-    clip('dealer_shoot_self_live'),            // dealer shoots himself live and survives
-    clip('dealer_kill_player', { optional: true }),     // dealer kills you (falls back to player_death)
-    clip('dealer_die_self',    { optional: true }),     // dealer shoots himself dead (falls back to player_kill_dealer)
-    clip('dealer_helmet_bounce', { optional: true }),   // dealer helmet bounce (falls back to dealer_shoot_player_live)
-
-    // -- winning
-    clip('briefcase_open',  { placeholderMs: 1800 }),   // starts on "case on table, shackles open", ends on the opened case (then the game fades to black)
-    clip('briefcase_close', { placeholderMs: 1500 }),   // starts on the opened case, ends on "case closed on the table" (same as the table view with the case down)
-]);
-
-// ---------------------------------------------------------------- layout (1280x720 canvas, centre-anchored)
-const grid = ({ x0, y0, dx, dy, cols, rows, scale = 1 }) => {
+// ---------------------------------------------------------------- layout
+// A slot exists in BOTH views: `scene` (right, big) and `top` (left, top-down). Item i of a side always uses slot i of that side.
+const grid = ({ x0, y0, dx, dy, cols, rows, scale }) => {
     const out = [];
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) out.push({ x: x0 + c * dx, y: y0 + r * dy, scale });
     return out;
 };
+const slots = (scene, top) => {
+    const a = grid(scene), b = grid(top);
+    return a.map((s, i) => ({ scene: s, top: b[i] }));
+};
 
 export const LAYOUT = {
-    dealer:        { x: 640, y: 215 },
-    dealerHelmet:  { x: 640, y: 70 },
-    shotgun:       { x: 640, y: 462 },
-    hole:          { x: 640, y: 392 },            // where new items rise out of the table
-    shells:        { x: 640, y: 400, spacing: 56 },
-    revealPopup:   { x: 640, y: 330 },            // magnifying glass / burner phone result
+    scene: {
+        x: 640, w: 1280,                       // the scene region
+        dealer:       { x: 1280, y: 290 },
+        dealerHelmet: { x: 1280, y: 98 },     // helmet sprite position (absolute)
+        hole:         { x: 1280, y: 690 },     // new items rise out of here
+        shells:       { x: 1280, y: 660, spacing: 96 },
+        reveal:       { x: 1280, y: 400 },     // magnifying glass / burner phone result
+        dealerHit:    { x: 1030, y: 60, w: 500, h: 540 },   // click here to shoot the dealer while aiming
+    },
 
-    // 8 slots per side (MAX_ITEMS = 8): index 0 is the first free slot that gets used. Edit freely, or write the arrays by hand.
     slots: {
-        player: grid({ x0: 445, y0: 568, dx: 130, dy: 96, cols: 4, rows: 2, scale: 1.0 }),
-        dealer: grid({ x0: 445, y0: 335, dx: 130, dy: 52, cols: 4, rows: 2, scale: 0.8 }),
+        player: slots({ x0: 965,  y0: 868, dx: 210, dy: 98, cols: 4, rows: 2, scale: 0.95 },
+                      { x0: 110,  y0: 655, dx: 140, dy: 120, cols: 4, rows: 2, scale: 0.9 }),
+        dealer: slots({ x0: 1025, y0: 615, dx: 170, dy: 56,  cols: 4, rows: 2, scale: 0.8 },
+                      { x0: 110,  y0: 185, dx: 140, dy: 120, cols: 4, rows: 2, scale: 0.9 }),
     },
 
-    // Hands slide in from off-screen. `grip` = the point on the hand sprite (relative to its centre) that holds the item.
+    // Hands slide in from off-screen. `grip` = the point (relative to the hand image centre, at scale 1) that holds the item.
+    handScale: 0.8,
     hands: {
-        player: { rest: { x: 900, y: 900 }, grip: { x: 0, y: -70 }, carryTo: { x: 640, y: 940, scale: 1.9 } },   // carried "towards you", off the bottom
-        dealer: { rest: { x: 640, y: -260 }, grip: { x: 0, y: 70 },  carryTo: { x: 640, y: -300, scale: 0.6 } },  // carried away off the top
+        player: { rest: { x: 1500, y: 1330 }, grip: { x: 0, y: -65 }, carryTo: { x: 1280, y: 1450, scale: 1.7 } },    // carried "towards you"
+        dealer: { rest: { x: 1280, y: -380 }, grip: { x: 0, y: 65 },  carryTo: { x: 1280, y: -420, scale: 0.55 } },   // carried away up
     },
 
-    hud: {
-        player: { x: 28,  y: 668, label: 'YOU' },
-        dealer: { x: 28,  y: 66,  label: 'DEALER' },
-        iconSpacing: 50,
-        turn:   { x: 640, y: 26 },
-        run:    { x: 1252, y: 26 },
+    // The shotgun. `table` = resting pose. A pose is { x, y, rot (radians, 0 = barrel pointing right), scale }.
+    // `at: 'other'` = pointing at the other person, `'self'` = pointing at the holder. handOffset = where the hand sits relative to the gun.
+    gun: {
+        table: { x: 1280, y: 768, rot: 0, scale: 1 },
+        player: { other: { x: 1280, y: 850, rot: -Math.PI / 2, scale: 1.0 }, self: { x: 1280, y: 790, rot: Math.PI / 2, scale: 1.45 }, handOffset: { x: 0, y: 150 } },
+        dealer: { other: { x: 1280, y: 560, rot: Math.PI / 2, scale: 1.3 },  self: { x: 1280, y: 470, rot: -Math.PI / 2, scale: 0.9 }, handOffset: { x: 0, y: -150 } },
     },
 
-    aim: {
-        dealerHit:  { x: 440, y: 60, w: 400, h: 400 },          // clickable box over the dealer in the aiming pose
-        shootDealer:{ x: 640, y: 40 },
-        shootSelf:  { x: 640, y: 660 },
-        putDown:    { x: 1170, y: 670 },
+    top: {
+        x: 0, w: 640,
+        gun:     { x: 320, y: 450, scale: 0.62 },       // top-down shotgun (click to pick up)
+        header:  { x: 320, y: 100 },                    // "YOUR TURN" / prompts
+        aim:     { y: 522, xs: [110, 320, 530], w: 196 },   // SHOOT DEALER / SHOOT SELF / PUT DOWN
+        notes:   { x: 20, y: 852, w: 600, h: 148, lines: 5, size: 20 },
     },
 
-    briefcase: { x: 640, y: 470, raisedY: -520 },
-    shackles:  [{ x: 380, y: 585 }, { x: 900, y: 585 }],       // click both to unlock the case
+    hud: {                                              // HP bars
+        cx: 960, width: 1100, height: 32, gap: 8,
+        dealerY: 38, playerY: 1042,
+        dealerColor: 0xd9433a, playerColor: 0x3ddc84, emptyColor: 0x24282a,
+    },
+
+    briefcase: { x: 1280, y: 700, raisedY: -460 },
+    shackles:  [{ x: 1030, y: 975 }, { x: 1530, y: 975 }],   // click both to unlock the case
 };
 
 // ---------------------------------------------------------------- timing (ms)
 export const TIMING = {
-    dealerThink: 750,        // pause before each dealer action
-    itemsFade: 260,          // items fading out/in around full-screen clips
-    clipFade: 140,           // video -> still crossfade (hides tiny colour differences between the last video frame and your PNG)
-    handReach: 380,
-    handGrab: 120,
-    handCarry: 480,
-    dealStagger: 130,
-    dealMove: 420,
-    revealHold: 1500,
-    toast: 1600,
+    dealerThink: 800,        // pause before each dealer action
+    handReach: 420,
+    handGrab: 140,
+    handCarry: 520,
+    dealStagger: 140,
+    dealMove: 460,
+    revealHold: 1700,
+    toast: 1700,
     hpShake: 450,
-    beat: 250,               // generic short pause between events
+    beat: 280,
+    gunRaise: 520,
+    gunAim: 260,
+    gunReturn: 450,
+    shellsHold: 1500,
     briefcaseLower: 900,
     briefcaseRaise: 800,
 };
-
-export const FONT = 'Impact, "Arial Black", sans-serif';
-export const FONT_MONO = '"Courier New", monospace';
