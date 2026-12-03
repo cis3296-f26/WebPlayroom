@@ -1,7 +1,7 @@
-import { Application } from 'pixi.js';
+import { Application, Text } from 'pixi.js';
 import { BuckshotGame } from '../../../GameLogic/BRLP_Logic/buckshotLogic.js';
 import { GameLog } from '../../../GameLogic/BRLP_Logic/GameLog.js';
-import { W, H, RESOLUTION, prizeFor, roundForStage, formatMoney } from './config.js';
+import { W, H, MIN_RESOLUTION, MAX_RESOLUTION, prizeFor, roundForStage, formatMoney } from './config.js';
 import { Tweens } from './tween.js';
 import { Assets } from './assets.js';
 import { Stage } from './Stage.js';
@@ -12,27 +12,35 @@ import { makeText } from './ui.js';
 
 // ----------------------------------------------------------------------------------------------
 //  BuckshotPixiGame = the whole visual game, mounted into any DOM element:
-//      const game = new BuckshotPixiGame(divElement);  await game.init();  ...  game.destroy();
+//      const game = new BuckshotPixiGame(divElement, { onPlayfield });  await game.init();  ...  game.destroy();
+//      onPlayfield(true|false) is called when the game screen is shown / hidden (so the page can show its notes box).
 //
 //  It owns the Pixi Application and the "run" (stage 1, 2, 3... double-or-nothing, money).
 //  One BuckshotGame (logic) + one Director exist per round-of-play; this class creates/replaces them.
 // ----------------------------------------------------------------------------------------------
 export class BuckshotPixiGame {
-    constructor(host) {
+    constructor(host, { onPlayfield = null } = {}) {
         this.host = host;
+        this.onPlayfield = onPlayfield;
         this.destroyed = false;
+        this.onResize = () => this.#fitResolution();
         this.run = { stage: 1 };
         this.onKey = (e) => { if (e.code === 'KeyD' && !e.repeat && this.stage && !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName)) this.stage.setDebug(!this.stage.debugLayer.visible); };
     }
 
     async init() {
         const app = new Application();
-        await app.init({ width: W, height: H, background: 0x000000, antialias: true, resolution: RESOLUTION, autoDensity: true, powerPreference: 'high-performance' });
+        await app.init({ width: W, height: H, background: 0x000000, antialias: true, resolution: this.#wantedResolution(), autoDensity: false, powerPreference: 'high-performance' });
         this.app = app;
         if (this.destroyed) return this.#teardown();
 
         app.canvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:none;';
         this.host.appendChild(app.canvas);
+
+        // Render at the resolution the canvas is really DISPLAYED at (CSS size x devicePixelRatio / 1920), re-checked on resize and zoom.
+        window.addEventListener('resize', this.onResize);
+        this.resizeObserver = new ResizeObserver(this.onResize);
+        this.resizeObserver.observe(this.host);
 
         this.tweens = new Tweens(app.ticker);
         this.assets = new Assets(app);
@@ -46,6 +54,7 @@ export class BuckshotPixiGame {
 
         this.stage = new Stage({ app, assets: this.assets, tweens: this.tweens });
         this.screens = new Screens({ layer: this.stage.screenLayer, assets: this.assets, tweens: this.tweens });
+        this.stage.onPlayfield = this.onPlayfield;
         this.stage.setHudVisible(false);
         window.addEventListener('keydown', this.onKey);
 
@@ -55,14 +64,34 @@ export class BuckshotPixiGame {
     destroy() {
         this.destroyed = true;
         window.removeEventListener('keydown', this.onKey);
+        window.removeEventListener('resize', this.onResize);
+        this.resizeObserver?.disconnect();
         this.#teardown();
+    }
+
+    // Backing-buffer resolution that matches the on-screen size (so there is no blurry up/down-scaling by the browser).
+    #wantedResolution() {
+        const cssWidth = this.host.clientWidth || W;
+        const wanted = (cssWidth * (window.devicePixelRatio || 1)) / W;
+        return Math.min(MAX_RESOLUTION, Math.max(MIN_RESOLUTION, Math.round(wanted * 20) / 20));
+    }
+
+    #fitResolution() {
+        const app = this.app;
+        if (!app || this.destroyed) return;
+        const res = this.#wantedResolution();
+        if (Math.abs(res - app.renderer.resolution) <= 0.01) return;
+        app.renderer.resize(W, H, res);
+        // Pixi does not re-draw existing text when the resolution changes, so give every Text the new resolution explicitly.
+        const refresh = (node) => { if (node instanceof Text) node.resolution = res; node.children?.forEach(refresh); };
+        refresh(app.stage);
     }
 
     #teardown() {
         this.director?.destroy();
         this.tweens?.destroy();
         this.stage?.destroy();
-        try { this.app?.destroy({ removeView: true }, { children: true }); } catch (e) { /* already gone */ }
+        try { this.app?.destroy({ removeView: true }, { children: true }); } catch { /* already gone */ }
         this.assets?.destroy();
         this.app = this.tweens = this.stage = this.assets = this.director = null;
     }
@@ -134,7 +163,7 @@ export class BuckshotPixiGame {
                     { id: 'take', label: `KEEP ${formatMoney(prize)}` },
                 ],
                 extra: `Double or nothing: ${formatMoney(next)}`,
-                prizeText: formatMoney(prize),
+                prize,
             });
             if (this.destroyed) return;
             if (choice === 'double') {
@@ -160,20 +189,22 @@ export class BuckshotPixiGame {
         await this.#briefcaseSequence({
             sub: `You take home ${formatMoney(prize)}`,
             buttons: [{ id: 'again', label: 'PLAY AGAIN' }],
-            prizeText: formatMoney(prize),
+            prize,
         });
         if (this.destroyed) return;
         this.run.stage = 1;
         await this.#newGame();
     }
 
-    // case lowers -> click both shackles -> case opens -> fade to black -> stats. Resolves with the clicked button id.
-    async #briefcaseSequence({ sub, buttons, extra, prizeText }) {
+    // a beat -> the case slides up -> click both latches -> it bursts open (bills, winnings count up) -> fade to black -> stats.
+    // Resolves with the id of the button the player clicked.
+    async #briefcaseSequence({ sub, buttons, extra = null, prize }) {
         const s = this.stage;
-        await s.briefcaseLower();
-        await s.unlockShackles();
+        await this.tweens.wait(500);                        // let the dealer's exit sink in before anything else happens
+        await s.briefcaseEnter();
+        await s.unlockLatches();
         if (this.destroyed) return null;
-        await s.briefcaseOpen(prizeText);
+        await s.briefcaseOpen(prize);
         await s.blackout(true, 700);
         if (this.destroyed) return null;
         s.setHudVisible(false);
@@ -185,14 +216,15 @@ export class BuckshotPixiGame {
         });
     }
 
-    // From the black stats screen: fade back in on the open case, close it, and lift it away.
+    // From the black stats screen: fade back in on the open case, shut it, and slide it away.
     async #closeBriefcase() {
         const s = this.stage;
         this.screens.clear();                               // the fade rectangle is still fully black
         s.setHudVisible(true);
         s.setBriefcaseDown(true, true);                     // open case on the table
         await s.blackout(false, 500);
+        await s.wait(250);
         await s.briefcaseClose();
-        await s.briefcaseRaise();
+        await s.briefcaseExit();
     }
 }

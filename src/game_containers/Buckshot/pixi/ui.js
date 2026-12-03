@@ -88,6 +88,6 @@ export class Tooltip {
     }
 
     hide() {
-        this.tweens.to(this.container, { alpha: 0 }, 90).then(() => { if (this.container.alpha === 0) this.container.visible = false; });
+        this.tweens.to(this.container, { alpha: 0 }, 90).then(() => { if (!this.container.destroyed && this.container.alpha === 0) this.container.visible = false; });
     }
 }

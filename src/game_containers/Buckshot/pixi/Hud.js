@@ -4,8 +4,8 @@ import { makeText } from './ui.js';
 
 const fit = (sprite, box) => { sprite.scale.set(Math.min(box / sprite.texture.width, box / sprite.texture.height)); return sprite; };
 
-// Always-on-screen HP bars: dealer's across the TOP, yours across the BOTTOM. Each segment is one HP.
-// Helmet / handcuff icons sit at the right end of each bar.
+// HP bars in the LEFT panel only: the dealer's at the top, yours at the bottom. Each segment is one HP.
+// The label sits on the outer side of each bar; helmet / handcuff icons sit at the right end of the label row.
 export class Hud {
     constructor(assets, tweens) {
         this.assets = assets;
@@ -17,17 +17,18 @@ export class Hud {
 
     #buildBar(who) {
         const H = LAYOUT.hud;
+        const dealer = who === 'dealer';
         const container = new Container();
-        const y = who === 'dealer' ? H.dealerY : H.playerY;
-        container.position.set(0, y);
+        container.position.set(0, dealer ? H.dealerY : H.playerY);
         const gfx = new Graphics();
-        const label = makeText(who === 'dealer' ? 'DEALER' : 'YOU', { size: 30, font: FONT_MONO, anchor: [1, 0.5] });
-        label.position.set(H.cx - H.width / 2 - 20, 0);
+        const labelY = dealer ? -(H.height / 2 + 20) : H.height / 2 + 20;   // dealer: label above the bar, you: below it
+        const label = makeText(dealer ? 'DEALER' : 'YOU', { size: 24, font: FONT_MONO, anchor: [0, 0.5] });
+        label.position.set(H.cx - H.width / 2, labelY);
         const status = new Container();
-        status.position.set(H.cx + H.width / 2 + 24, 0);
+        status.position.set(H.cx + H.width / 2, labelY);
         container.addChild(gfx, label, status);
         this.container.addChild(container);
-        return { container, gfx, status, max: 0, hp: 0, color: who === 'dealer' ? H.dealerColor : H.playerColor };
+        return { container, gfx, status, max: 0, hp: 0, color: dealer ? H.dealerColor : H.playerColor };
     }
 
     setHp(who, hp, max) {
@@ -38,25 +39,25 @@ export class Hud {
         bar.gfx.clear();
         for (let i = 0; i < max; i++) {
             const x = H.cx - H.width / 2 + i * (segW + H.gap);
-            bar.gfx.roundRect(x, -H.height / 2, segW, H.height, 8)
+            bar.gfx.roundRect(x, -H.height / 2, segW, H.height, 7)
                 .fill({ color: i < hp ? bar.color : H.emptyColor })
                 .stroke({ width: 3, color: 0x000000, alpha: 0.8 });
-            if (i < hp) bar.gfx.roundRect(x + 6, -H.height / 2 + 4, segW - 12, 7, 3).fill({ color: 0xffffff, alpha: 0.25 });
+            if (i < hp) bar.gfx.roundRect(x + 6, -H.height / 2 + 4, segW - 12, 6, 3).fill({ color: 0xffffff, alpha: 0.25 });
         }
     }
 
     async hit(who, hp, max, amount) {
         const bar = this.bars[who];
         this.setHp(who, hp, max);
-        const pop = makeText(amount < 0 ? `${amount}` : `+${amount}`, { size: 56, fill: amount < 0 ? 0xff4d4d : 0x4dff88 });
-        pop.position.set(LAYOUT.hud.cx, who === 'dealer' ? 70 : -70);
+        const dealer = who === 'dealer';
+        const pop = makeText(amount < 0 ? `${amount}` : `+${amount}`, { size: 48, fill: amount < 0 ? 0xff4d4d : 0x4dff88 });
+        pop.position.set(LAYOUT.hud.cx, dealer ? 56 : -56);
         bar.container.addChild(pop);
-        const floatUp = this.tweens.to(pop, { y: pop.y + (who === 'dealer' ? 20 : -20), alpha: 0 }, TIMING.hpShake + 400);
+        const floatUp = this.tweens.to(pop, { y: pop.y + (dealer ? 14 : -14), alpha: 0 }, TIMING.hpShake + 400);
         if (amount < 0) {
-            for (const dx of [14, -14, 10, -10, 5, 0]) await this.tweens.to(bar.container, { x: dx }, TIMING.hpShake / 6, (t) => t);
+            for (const dx of [12, -12, 8, -8, 4, 0]) await this.tweens.to(bar.container, { x: dx }, TIMING.hpShake / 6, (t) => t);
         }
-        await floatUp;
-        pop.destroy();
+        floatUp.then(() => { if (!pop.destroyed) pop.destroy(); });   // the number keeps floating while the game moves on
     }
 
     setStatus(who, { helmet, handcuffed }) {
@@ -65,9 +66,9 @@ export class Hud {
         let n = 0;
         for (const [on, key] of [[helmet, 'icon_helmet'], [handcuffed, 'icon_handcuffs']]) {
             if (!on) continue;
-            const s = fit(new Sprite(this.assets.tex(key)), 50);
-            s.anchor.set(0, 0.5);
-            s.position.set(n++ * 60, 0);
+            const s = fit(new Sprite(this.assets.tex(key)), 40);
+            s.anchor.set(1, 0.5);
+            s.position.set(-n++ * 46, 0);      // icons grow leftwards from the right end of the bar
             bar.status.addChild(s);
         }
     }

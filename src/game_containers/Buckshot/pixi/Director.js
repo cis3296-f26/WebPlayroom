@@ -23,9 +23,10 @@ export class Director {
         this.destroyed = false;
         this.phase = 'busy';       // 'busy' | 'player' (free to click) | 'aiming' (shotgun raised) | 'over'
         this.pick = null;          // { sourceUid, mode, candidates } while Adrenaline/Duplicator waits for its 2nd click
-        this.aiming = false;       // shotgun is already in the player's hands (video held on its last frame)
+        this.aiming = false;       // the shotgun is already raised in the player's hands (waiting for a target)
         this.sawed = false;
         this.bounce = false;
+        this.pending = null;       // an animation that may keep running while the next event starts (the gun going back to the table)
     }
 
     start() {
@@ -72,11 +73,14 @@ export class Director {
                     const e = this.queue.shift();
                     try { await this.#handle(e); } catch (err) { console.error('[Director] failed presenting', e, err); }
                 }
+                if (this.pending) { try { await this.pending; } catch (err) { console.error(err); } this.pending = null; }   // gun back on the table before anyone may act
                 if (this.destroyed || this.phase === 'over') break;
                 if (this.game.turn === 'dealer' && !this.game.winner) {
                     await this.stage.wait(TIMING.dealerThink);   // presentation has caught up with the logic, so the dealer may act now
                     if (this.destroyed) break;
-                    this.game.dealerAct();                        // ONE action; its events land in the queue
+                    let acted = false;
+                    try { acted = this.game.dealerAct(); } catch (err) { console.error('[Director] dealer failed to act', err); }
+                    if (!acted && this.queue.length === 0 && !this.game.winner) break;   // nothing happened: do not spin forever
                     this.#collect();
                     continue;
                 }
@@ -97,7 +101,9 @@ export class Director {
 
     // ================================================================= presenting events
     async #handle(e) {
+        if (this.destroyed) return;
         const s = this.stage;
+        if (this.pending && e.type !== 'DAMAGE') { await this.pending; this.pending = null; }   // the HP update may overlap it, nothing else may
         s.debugLog?.(`${e.id} ${e.type}${e.by ? ' by ' + e.by : ''}${e.target ? ' -> ' + e.target : ''}${e.shell ? ' ' + e.shell : ''}`);
         const maxHp = (id) => this.game.getCharacter(id).maxHealth;
 
@@ -118,13 +124,13 @@ export class Director {
                 break;
 
             case 'TURN_SKIPPED':
-                s.note(`${who(e.target)} ${e.target === 'player' ? 'are' : 'is'} handcuffed: turn skipped`);
+                s.log(`${who(e.target)} ${e.target === 'player' ? 'are' : 'is'} handcuffed: turn skipped`);
                 s.setStatus(e.target, { handcuffed: false });
-                await s.toast(`${who(e.target)} ${e.target === 'player' ? 'are' : 'is'} handcuffed. Turn skipped.`);
+                await s.toast(`${who(e.target)} ${e.target === 'player' ? 'are' : 'is'} handcuffed. Turn skipped.`, 900);
                 break;
 
             case 'ITEM_USED':
-                s.note(`${who(e.by)} used ${e.itemName}`);
+                s.log(`${who(e.by)} used ${e.itemName}`);
                 if (e.by === 'dealer') s.toast(`Dealer uses ${e.itemName}`, 1100);
                 await s.takeItem(e.by, e.uid);
                 break;
@@ -134,7 +140,7 @@ export class Director {
                 break;
 
             case 'ITEM_STOLEN':
-                await s.takeItem(e.by, e.uid);   // the hand reaches over to the victim's slot and takes it
+                await s.takeItem(e.by, e.uid);   // the stolen item flies off from the victim's slot
                 break;
 
             case 'ITEM_DUPLICATED':
@@ -143,23 +149,23 @@ export class Director {
 
             case 'SHELL_REVEALED':
                 // The log records the truth, so the "may the human see it?" decision is made HERE.
-                if (e.by === 'player') { s.note(`Shell ${e.position} is ${e.shell.toUpperCase()}`); await s.revealShell(e.shell, e.position); }
-                else { s.note('The dealer peeked at a shell'); await s.toast('The dealer peeks at the chamber', 1200); }
+                if (e.by === 'player') { s.log(`Shell ${e.position} is ${e.shell.toUpperCase()}`); await s.revealShell(e.shell, e.position); }
+                else { s.log('The dealer peeked at a shell'); s.toast('The dealer peeks at the chamber', 900); await s.wait(500); }
                 break;
 
             case 'POLARITY_REVERSED':
-                s.note('Polarity reversed: the current shell flipped');
+                s.log('Polarity reversed: the current shell flipped');
                 await s.flashShotgun();
                 break;
 
             case 'SHELL_EJECTED':
-                s.note(`Ejected a ${e.shell.toUpperCase()} shell`);
+                s.log(`Ejected a ${e.shell.toUpperCase()} shell`);
                 await s.ejectShell(e.shell);
                 break;
 
             case 'BARREL_SAWED':
                 this.sawed = true;
-                s.note('Barrel sawed off: double damage');
+                s.log('Barrel sawed off: double damage');
                 s.setSawed(true);
                 await s.flashShotgun(0xffaa33);
                 break;
@@ -175,12 +181,12 @@ export class Director {
                 break;
 
             case 'HEALED':
-                s.note(`${who(e.target)} healed ${e.amount}`);
+                s.log(`${who(e.target)} healed ${e.amount}`);
                 await s.hpChange(e.target, e.health, maxHp(e.target), +e.amount);
                 break;
 
             case 'HANDCUFFED':
-                s.note(`${who(e.target)} ${e.target === 'player' ? 'were' : 'was'} handcuffed`);
+                s.log(`${who(e.target)} ${e.target === 'player' ? 'were' : 'was'} handcuffed`);
                 s.setStatus(e.target, { handcuffed: true });
                 await s.wait(TIMING.beat);
                 break;
@@ -204,7 +210,6 @@ export class Director {
     }
 
     async #reload(e) {
-        this.stage.note(`Loaded: ${e.live} LIVE, ${e.blank} BLANK`);
         await this.stage.reloadAnimation(e.live, e.blank);
     }
 
@@ -220,7 +225,7 @@ export class Director {
 
         const who2 = victim === 'player' ? 'you' : 'the dealer';
         const aimed = aimedAtSelf && !bounced ? (e.by === 'player' ? 'yourself' : 'himself') : who2;
-        s.note(`${who(e.by)} shot ${aimed}: ${e.shell.toUpperCase()}${bounced ? ' (bounced)' : ''}`);
+        s.log(`${who(e.by)} shot ${aimed}: ${e.shell.toUpperCase()}${bounced ? ' (bounced)' : ''}`);
 
         s.setPick(null);
         s.showAim(false);
@@ -231,7 +236,7 @@ export class Director {
         await s.fire({ who: e.by, live: e.shell === 'live', victim, lethal, bounced });
         s.setSawed(false);
         if (lethal && victim === 'player') return;                       // you are dead: the game-over flow takes over
-        await s.returnGun(e.by);
+        this.pending = s.returnGun(e.by);                                // put it back WHILE the HP bar updates
     }
 
     // ================================================================= player input
@@ -277,7 +282,9 @@ export class Director {
         this.#cancelPick();
         this.#setPhase('busy');
         const s = this.stage;
-        await s.takeGun('player', 'other');          // your hand grabs the shotgun and points it at the dealer
+        try {
+            await s.takeGun('player', 'other');      // the shotgun rises and points at the dealer
+        } catch (err) { console.error('[Director] pickup failed', err); }
         if (this.destroyed) return;
         this.aiming = true;
         this.#setPhase('aiming');
@@ -295,7 +302,7 @@ export class Director {
         const s = this.stage;
         this.#setPhase('busy');
         s.showAim(false);
-        await s.returnGun('player');
+        try { await s.returnGun('player'); } catch (err) { console.error('[Director] put-down failed', err); }
         this.aiming = false;
         if (!this.destroyed) this.#setPhase('player');
     }

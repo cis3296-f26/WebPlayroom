@@ -1,5 +1,5 @@
-import { Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
-import { W, H, LAYOUT, TIMING, ITEM_BOX, FONT_MONO } from './config.js';
+import { Circle, Container, Graphics, Rectangle, Sprite, Text } from 'pixi.js';
+import { W, H, LAYOUT, TIMING, ITEM_BOX, FONT_MONO, formatMoney } from './config.js';
 import { ease } from './tween.js';
 import { Hud } from './Hud.js';
 import { Toast, Tooltip, makeButton, makeText } from './ui.js';
@@ -11,7 +11,7 @@ const SC = LAYOUT.scene;
 // ----------------------------------------------------------------------------------------------
 //  Stage = everything you SEE. It never talks to the game rules; the Director calls its methods.
 //
-//    this.world  : the SCENE (right 2/3): dealer, table, shotgun, hands, briefcase, effects
+//    this.world  : the SCENE (right 2/3): dealer, table, shotgun, briefcase, effects
 //    this.top    : the TOP-DOWN PANEL (left 1/3): items, shotgun, aim buttons, notes
 //    this.hud    : HP bars
 //
@@ -30,8 +30,13 @@ export class Stage {
         for (const who of ['player', 'dealer']) this.slots[who] = LAYOUT.slots[who].map((p, i) => ({ ...p, owner: who, index: i, uid: null }));
         this.status = { player: { helmet: false, handcuffed: false }, dealer: { helmet: false, handcuffed: false } };
         this.pick = null;
-        this.noteLines = [];
+        this.logLines = [];
         this.gunHeld = null;
+        this.gunBase = 1;             // fit scale of the current shotgun texture (poses multiply this)
+        this.bills = [];              // money particles (win)
+        this.latches = [];            // the two clickable briefcase latches
+        this.countUp = null;          // the winnings counter
+        this.onPlayfield = null;      // callback(bool): the game screen is shown / hidden (BuckshotContainer shows the notes box with it)
 
         this.world = new Container();
         this.top = new Container();
@@ -64,38 +69,51 @@ export class Stage {
 
         this.dealerNode = new Container();
         this.dealerBody = this.#bobSprite(A.tex('dealer'), 6, 0.0016, 0);
+        this.dealerBody.body.scale.set(A.fitScale('dealer'));
         this.dealerHelmet = new Sprite(A.tex('dealer_helmet'));
         this.dealerHelmet.anchor.set(0.5);
+        this.dealerHelmet.scale.set(A.fitScale('dealer_helmet'));
         this.dealerHelmet.visible = false;
         this.dealerNode.addChild(this.dealerBody, this.dealerHelmet);
+        // the dealer is cut off at the table's far edge, so he looks like he is sitting behind the table
+        this.dealerMask = new Graphics().rect(SC.x, -2000, SC.w, 2000 + SC.tableEdgeY).fill(0xffffff);
+        this.dealerNode.mask = this.dealerMask;
+
+        // faint squares on the table so empty slots are visible
+        this.sceneHints = new Graphics();
+        for (const who of ['player', 'dealer']) {
+            for (const sl of this.slots[who]) {
+                const half = (ITEM_BOX * sl.scene.scale) / 2;
+                this.sceneHints.roundRect(sl.scene.x - half, sl.scene.y - half, half * 2, half * 2, 8).stroke({ width: 2, color: 0xffffff, alpha: 0.10 });
+            }
+        }
 
         this.hole = new Sprite(A.tex('table_hole'));
         this.hole.anchor.set(0.5); this.hole.position.set(SC.hole.x, SC.hole.y); this.hole.scale.set(0);
+        this.holeBase = A.fitScale('table_hole');
 
         this.sceneItems = new Container();
         this.sceneItems.sortableChildren = true;
 
         this.gun = new Sprite(A.tex('shotgun'));
-        this.gun.anchor.set(0.5);
+        this.gunBase = A.fitScale('shotgun');
+        this.gun.on('pointerover', () => this.#hoverGun(true));
+        this.gun.on('pointerout', () => this.#hoverGun(false));
+        this.gun.on('pointertap', () => { if (this.shotgunEnabled) this.handlers.onShotgunTap?.(); });
 
-        this.hands = {};
-        for (const who of ['player', 'dealer']) {
-            const prefix = who === 'player' ? 'hand' : 'dealer_hand';
-            const c = new Container();
-            const sprite = new Sprite(A.tex(`${prefix}_open`));
-            sprite.anchor.set(0.5);
-            c.addChild(sprite);
-            this.hands[who] = { container: c, sprite, open: A.tex(`${prefix}_open`), grab: A.tex(`${prefix}_grab`) };
-        }
-
+        // the winning briefcase: a soft glow behind it, the case, and an "extras" layer (latches, prompt, winnings text)
         this.briefcase = new Container();
+        this.caseGlow = new Graphics();                       // soft glow: stacked circles with a little alpha each
+        for (let r = 400; r >= 100; r -= 30) this.caseGlow.circle(0, 0, r).fill({ color: 0xffd34d, alpha: 0.022 });
+        this.caseGlow.alpha = 0;
         this.caseSprite = new Sprite(A.tex('briefcase_closed'));
         this.caseSprite.anchor.set(0.5);
-        this.briefcase.addChild(this.caseSprite);
-        this.shackleLayer = new Container();
+        this.caseSprite.scale.set(A.fitScale('briefcase_closed'));
+        this.caseExtras = new Container();
+        this.briefcase.addChild(this.caseGlow, this.caseSprite, this.caseExtras);
         this.fx = new Container();
 
-        this.world.addChild(this.sceneBg, this.dealerNode, this.hole, this.sceneItems, this.gun, this.hands.dealer.container, this.hands.player.container, this.briefcase, this.shackleLayer, this.fx);
+        this.world.addChild(this.sceneBg, this.sceneHints, this.dealerNode, this.dealerMask, this.hole, this.sceneItems, this.gun, this.briefcase, this.fx);
     }
 
     #buildTop() {
@@ -116,29 +134,17 @@ export class Stage {
         this.topItems.sortableChildren = true;
 
         this.topGun = new Sprite(A.tex('shotgun'));
-        this.topGun.anchor.set(0.5);
         this.topGun.position.set(T.gun.x, T.gun.y);
-        this.topGun.scale.set(T.gun.scale);
-        this.topGun.on('pointerover', () => { if (this.shotgunEnabled) this.topGun.tint = 0xfff2b0; });
-        this.topGun.on('pointerout', () => { this.topGun.tint = 0xffffff; });
+        this.topGun.on('pointerover', () => this.#hoverGun(true));
+        this.topGun.on('pointerout', () => this.#hoverGun(false));
         this.topGun.on('pointertap', () => { if (this.shotgunEnabled) this.handlers.onShotgunTap?.(); });
+        this.#useGunTexture('shotgun');          // sets image, anchor, hit areas and scales for BOTH shotguns
         this.setShotgunEnabled(false);
 
         this.turnText = makeText('', { size: 40, font: FONT_MONO });
         this.turnText.position.set(T.header.x, T.header.y);
 
-        // NOTES: a running log of what has happened (and what you have learned about the shells)
-        const N = T.notes;
-        this.notes = new Container();
-        this.notes.position.set(N.x, N.y);
-        this.notes.addChild(new Graphics().roundRect(0, 0, N.w, N.h, 12).fill({ color: 0x0c0f0d, alpha: 0.85 }).stroke({ width: 3, color: 0x6b5a3a }));
-        const title = makeText('NOTES', { size: 22, font: FONT_MONO, anchor: [0, 0], fill: 0xd8b86a, stroke: false });
-        title.position.set(14, 8);
-        this.notesText = new Text({ text: '', style: { fontFamily: FONT_MONO, fontSize: N.size, fill: 0xe8e4d4, lineHeight: N.size + 6, wordWrap: true, wordWrapWidth: N.w - 28 } });
-        this.notesText.position.set(14, 36);
-        this.notes.addChild(title, this.notesText);
-
-        this.top.addChild(this.topBg, this.slotHints, this.topItems, this.topGun, this.turnText, this.notes);
+        this.top.addChild(this.topBg, this.slotHints, this.topItems, this.topGun, this.turnText);
     }
 
     #buildOverlay() {
@@ -169,7 +175,11 @@ export class Stage {
         cancel.position.set(T.aim.xs[1], T.aim.y);
         this.pickPrompt.addChild(this.pickText, cancel);
 
-        this.overlay.addChild(this.shellRow, this.aim, this.pickPrompt);
+        // "what just happened" feed (top-left of the scene). Your own notes live in the <textarea> in BuckshotContainer.jsx.
+        const LG = SC.log;
+        this.logText = new Text({ text: '', style: { fontFamily: FONT_MONO, fontSize: LG.size, fill: 0xe8e4d4, lineHeight: LG.size + 8, stroke: { color: 0x000000, width: 4 }, wordWrap: true, wordWrapWidth: 520 } });
+        this.logText.position.set(LG.x, LG.y);
+        this.overlay.addChild(this.logText, this.shellRow, this.aim, this.pickPrompt);
     }
 
     #buildDebug() {
@@ -184,8 +194,9 @@ export class Stage {
         }
         const d = SC.dealerHit;
         this.debugGfx.rect(d.x, d.y, d.w, d.h).stroke({ width: 2, color: 0xff00ff });
-        LAYOUT.shackles.forEach((s) => this.debugGfx.circle(s.x, s.y, 70).stroke({ width: 2, color: 0x00aaff }));
-        this.debugGfx.rect(LAYOUT.top.notes.x, LAYOUT.top.notes.y, LAYOUT.top.notes.w, LAYOUT.top.notes.h).stroke({ width: 2, color: 0xffff00 });
+        LAYOUT.briefcase.latches.forEach((l) => this.debugGfx.circle(LAYOUT.briefcase.x + l.x, LAYOUT.briefcase.y + l.y, 60).stroke({ width: 2, color: 0x00aaff }));
+        this.debugGfx.rect(LAYOUT.top.notes.x, LAYOUT.top.notes.y, LAYOUT.top.notes.w, LAYOUT.top.notes.h).stroke({ width: 2, color: 0xffff00 });   // where the notes textarea sits
+        this.debugGfx.moveTo(SC.x, SC.tableEdgeY).lineTo(SC.x + SC.w, SC.tableEdgeY).stroke({ width: 2, color: 0x00ffff });   // dealer cut-off line
         this.debugText = makeText('', { size: 18, font: FONT_MONO, anchor: [0, 0], align: 'left' });
         this.debugText.position.set(SC.x + 20, 90);
         this.debugLayer.addChild(this.debugGfx, this.debugText);
@@ -211,6 +222,20 @@ export class Stage {
             if (b.body.destroyed) { this.bobbers.splice(i, 1); continue; }
             b.body.y = Math.sin(this.time * b.speed + b.phase) * b.amp;
         }
+        const dt = Math.min(0.05, ticker.deltaMS / 1000);
+        for (let i = this.bills.length - 1; i >= 0; i--) {                       // money bills (win)
+            const b = this.bills[i];
+            b.vy += 1900 * dt; b.g.x += b.vx * dt; b.g.y += b.vy * dt; b.g.rotation += b.vr * dt; b.life += dt;
+            b.g.alpha = b.life > b.max - 0.4 ? Math.max(0, (b.max - b.life) / 0.4) : 1;
+            if (b.life >= b.max || b.g.y > H + 120) { b.g.destroy(); this.bills.splice(i, 1); }
+        }
+        for (const l of this.latches) if (!l.destroyed && l.eventMode === 'static') l.scale.set(1 + 0.08 * Math.sin(this.time * 0.007));   // latches pulse until clicked
+        if (this.countUp) {                                                       // winnings counting up
+            const c = this.countUp;
+            c.t = Math.min(c.ms, c.t + ticker.deltaMS);
+            c.text.text = formatMoney(Math.round(c.to * ease.outCubic(c.t / c.ms)));
+            if (c.t >= c.ms) { this.countUp = null; c.resolve(); }
+        }
         if (this.debugLayer.visible) {
             this.fpsAcc += ticker.deltaMS;
             if (this.fpsAcc > 500) { this.fps = Math.round(this.app.ticker.FPS); this.fpsAcc = 0; }
@@ -222,11 +247,11 @@ export class Stage {
     setDebug(on) { this.debugLayer.visible = on; }
     debugLog(line) { this.debugLines.push(line); if (this.debugLines.length > 14) this.debugLines.shift(); }
 
-    note(text) {
-        const max = LAYOUT.top.notes.lines;
-        this.noteLines.push(text.length > 50 ? text.slice(0, 49) + '…' : text);
-        while (this.noteLines.length > max) this.noteLines.shift();
-        this.notesText.text = this.noteLines.map((l) => '› ' + l).join('\n');
+    // One line in the feed at the top-left of the scene ("You shot the dealer: LIVE").
+    log(text) {
+        this.logLines.push(text);
+        while (this.logLines.length > SC.log.lines) this.logLines.shift();
+        this.logText.text = this.logLines.join('\n');
     }
 
     toast(msg, ms = TIMING.toast) { return this.toastBox.show(msg, ms); }
@@ -258,6 +283,7 @@ export class Stage {
         this.dealerBody.body.tint = 0xffffff;
         this.dealerHelmet.position.set(SC.dealerHelmet.x - SC.dealer.x, SC.dealerHelmet.y - SC.dealer.y);
         this.hole.scale.set(0);
+        this.dealerMask.visible = true;
         this.shellRow.removeChildren().forEach((c) => c.destroy({ children: true }));
         this.status = { player: { helmet: false, handcuffed: false }, dealer: { helmet: false, handcuffed: false } };
         this.#syncStatus();
@@ -268,30 +294,55 @@ export class Stage {
         this.#placeGun(LAYOUT.gun.table);
         this.topGun.alpha = 1;
         this.gunHeld = null;
-        for (const who of ['player', 'dealer']) this.#restHand(who);
         this.setBriefcaseDown(false);
-        this.shackleLayer.removeChildren().forEach((c) => c.destroy());
+        this.bills.forEach((b) => b.g.destroy());
+        this.bills = [];
+        this.countUp?.resolve();
+        this.countUp = null;
         this.fx.removeChildren().forEach((c) => c.destroy({ children: true }));
         this.world.position.set(0, 0);
         this.flashRect.alpha = 0;
         this.hud.setHp('player', game.player.health, game.player.maxHealth);
         this.hud.setHp('dealer', game.dealer.health, game.dealer.maxHealth);
-        this.noteLines = [];
-        this.notesText.text = '';
+        this.logLines = [];
+        this.logText.text = '';
         this.setTurn(null);
     }
 
-    setHudVisible(v) { this.hud.show(v); this.top.visible = v; this.world.visible = v; }
+    setHudVisible(v) { this.hud.show(v); this.top.visible = v; this.world.visible = v; this.logText.visible = v; this.onPlayfield?.(v); }
     setTurn(who) { this.turnText.text = who === 'player' ? 'YOUR TURN' : who === 'dealer' ? "DEALER'S TURN" : ''; }
-    setSawed(on) {
-        const tex = this.assets.tex(on ? 'shotgun_sawed' : 'shotgun');
-        this.gun.texture = tex; this.topGun.texture = tex;
+    setSawed(on) { this.#useGunTexture(on ? 'shotgun_sawed' : 'shotgun'); }
+
+    // Shows the shotgun image `key` in BOTH views. The sawed-off one is shorter, so its anchor is moved to keep the STOCK
+    // where the full-length gun's stock was (the barrel is what gets cut, from the right).
+    #useGunTexture(key) {
+        const A = this.assets;
+        const tex = A.tex(key), base = A.fitScale(key);
+        const full = A.tex('shotgun'), fullBase = A.fitScale('shotgun');
+        const ax = key === 'shotgun' ? 0.5 : Math.min(0.95, (0.5 * full.width * fullBase) / (tex.width * base));
+        const k = base / this.gunBase;                       // keep the current pose; only the image size changes
+        this.gun.scale.set(this.gun.scale.x * k, this.gun.scale.y * k);
+        this.gunBase = base;
+        for (const sp of [this.gun, this.topGun]) {
+            sp.texture = tex;
+            sp.anchor.set(ax, 0.5);
+            sp.hitArea = new Rectangle(-ax * tex.width - 30, -tex.height / 2 - 50, tex.width + 60, tex.height + 100);   // generous click area
+        }
+        this.topGun.scale.set(LAYOUT.top.gun.scale * base);
+    }
+
+    // Slight highlight on BOTH shotguns while you are allowed to pick it up.
+    #hoverGun(on) {
+        const tint = on && this.shotgunEnabled ? 0xffe9a0 : 0xffffff;
+        this.gun.tint = tint; this.topGun.tint = tint;
     }
     setShotgunEnabled(on) {
         this.shotgunEnabled = on;
-        this.topGun.eventMode = on ? 'static' : 'none';
-        this.topGun.cursor = on ? 'pointer' : 'default';
-        if (!on) this.topGun.tint = 0xffffff;
+        for (const sp of [this.gun, this.topGun]) {
+            sp.eventMode = on ? 'static' : 'none';
+            sp.cursor = on ? 'pointer' : 'default';
+        }
+        if (!on) { this.gun.tint = 0xffffff; this.topGun.tint = 0xffffff; }
     }
     setStatus(who, patch) { Object.assign(this.status[who], patch); this.#syncStatus(); }
     #syncStatus() {
@@ -361,7 +412,7 @@ export class Stage {
     // New items rise out of a hole in the table (scene view) and pop into place in the top-down view.
     async dealItems(owner, descs) {
         if (!descs.length) return;
-        await this.tweens.to(this.hole, { scale: 1 }, 280, ease.outBack);
+        await this.tweens.to(this.hole, { scale: this.holeBase }, 280, ease.outBack);
         await Promise.all(descs.map(async (desc, i) => {
             const slot = this.#freeSlot(owner);
             if (!slot) return;
@@ -374,42 +425,26 @@ export class Stage {
             this.tweens.to(e.top, { scale: slot.top.scale, alpha: 1 }, TIMING.dealMove, ease.outBack);
             await this.tweens.to(e.scene, { x: slot.scene.x, y: slot.scene.y, scale: slot.scene.scale, alpha: 1 }, TIMING.dealMove, ease.outBack);
         }));
-        await this.tweens.to(this.hole, { scale: 0 }, 240);
+        this.tweens.to(this.hole, { scale: 0 }, 240);                       // (closes while the next event already starts)
     }
 
-    // A hand (yours from the bottom, the dealer's from the top) reaches the item, grabs it and carries it away.
-    // Used for using your own item, the dealer using his, and Adrenaline stealing (the item is "taken" from its owner).
+    // The item lifts off the table and flies away: towards YOU when you use it (or steal it), into the dealer when he uses his.
     async takeItem(by, uid) {
         const e = this.items.get(uid);
         if (!e) return;
-        const L = LAYOUT.hands[by];
-        const hand = this.hands[by];
         const it = e.scene;
-        const s0 = LAYOUT.handScale;
         it.zIndex = 10000;
-        hand.sprite.texture = hand.open;
         this.tooltip.hide();
-
-        await this.tweens.to(hand.container, { x: it.x - L.grip.x * s0, y: it.y - L.grip.y * s0 }, TIMING.handReach, ease.outCubic);
-        hand.sprite.texture = hand.grab;
-        this.tweens.to(e.top, { scale: e.top.scale.x * 1.5, alpha: 0 }, 260);           // the top-down copy pops away as it is grabbed
-        await this.tweens.wait(TIMING.handGrab);
-
-        const to = L.carryTo;
-        await Promise.all([
-            this.tweens.to(hand.container, { x: to.x, y: to.y, scale: to.scale }, TIMING.handCarry, ease.inOut),
-            this.tweens.to(it, { x: to.x + L.grip.x * to.scale, y: to.y + L.grip.y * to.scale, scale: it.scale.x * (to.scale / s0) }, TIMING.handCarry, ease.inOut),
-        ]);
+        this.tweens.to(e.top, { scale: e.top.scale.x * 1.5, alpha: 0 }, 260);            // the top-down copy pops away at once
+        await this.tweens.to(it, { y: it.y - 36, scale: it.scale.x * 1.2 }, TIMING.itemLift, ease.outCubic);
+        const s = it.scale.x;
+        if (by === 'player') {
+            const cx = SC.x + SC.w / 2;
+            await this.tweens.to(it, { x: cx + (it.x - cx) * 0.4, y: H + 160, scale: s * 2.2, alpha: 0 }, TIMING.itemCarry, ease.inCubic);
+        } else {
+            await this.tweens.to(it, { x: SC.dealer.x, y: SC.dealer.y, scale: s * 0.25, alpha: 0 }, TIMING.itemCarry, ease.inCubic);
+        }
         this.#freeItem(uid);
-        this.#restHand(by);
-    }
-
-    #restHand(who) {
-        const h = this.hands[who];
-        const L = LAYOUT.hands[who];
-        h.container.position.set(L.rest.x, L.rest.y);
-        h.container.scale.set(LAYOUT.handScale);
-        h.sprite.texture = h.open;
     }
 
     // Rejected item use (e.g. "already at full health"): shake it and say why.
@@ -445,7 +480,7 @@ export class Stage {
         this.shellRow.removeChildren().forEach((c) => c.destroy({ children: true }));
         const kinds = shuffle([...Array(live).fill('live'), ...Array(blank).fill('blank')]);
         const { x, y, spacing } = SC.shells;
-        const sprites = kinds.map((kind, i) => {
+        const sprites = kinds.map((kind) => {
             const s = new Sprite(this.assets.tex(`shell_${kind}`));
             s.anchor.set(0.5);
             fit(s, 170);
@@ -504,49 +539,32 @@ export class Stage {
     }
 
     // ================================================================= the shotgun
-    #placeGun(p) { this.gun.position.set(p.x, p.y); this.gun.rotation = p.rot; this.gun.scale.set(p.scale); }
+    #placeGun(p) { this.gun.position.set(p.x, p.y); this.gun.rotation = p.rot; this.gun.scale.set(p.scale * this.gunBase); }
     #moveGun(p, ms, easing = ease.inOut) {
-        return this.tweens.to(this.gun, { x: p.x, y: p.y, rotation: p.rot, scale: p.scale }, ms, easing);
-    }
-    #moveHand(who, p, ms, easing = ease.inOut) {
-        const off = LAYOUT.gun[who].handOffset;
-        return this.tweens.to(this.hands[who].container, { x: p.x + off.x, y: p.y + off.y }, ms, easing);
+        return this.tweens.to(this.gun, { x: p.x, y: p.y, rotation: p.rot, scale: p.scale * this.gunBase }, ms, easing);
     }
 
-    // `who` walks to the table, grabs the shotgun and raises it, pointing at 'other' or 'self'.
+    // `who` picks the shotgun up off the table and raises it, pointing at 'other' or 'self'.
     async takeGun(who, at) {
-        const hand = this.hands[who];
-        const off = LAYOUT.gun[who].handOffset;
-        const table = LAYOUT.gun.table;
         this.gunHeld = who;
         this.topGun.alpha = 0.35;
-        hand.sprite.texture = hand.open;
-        await this.tweens.to(hand.container, { x: table.x + off.x, y: table.y + off.y }, TIMING.handReach, ease.outCubic);
-        hand.sprite.texture = hand.grab;
-        await this.tweens.wait(TIMING.handGrab);
-        const pose = LAYOUT.gun[who][at];
-        await Promise.all([this.#moveGun(pose, TIMING.gunRaise), this.#moveHand(who, pose, TIMING.gunRaise)]);
+        this.#hoverGun(false);
+        await this.tweens.to(this.gun, { y: this.gun.y - 16 }, 80, ease.outCubic);        // a little hop as it is picked up
+        await this.#moveGun(LAYOUT.gun[who][at], TIMING.gunRaise);
     }
 
-    async aimGun(who, at) {
-        const pose = LAYOUT.gun[who][at];
-        await Promise.all([this.#moveGun(pose, TIMING.gunAim), this.#moveHand(who, pose, TIMING.gunAim)]);
-    }
+    async aimGun(who, at) { await this.#moveGun(LAYOUT.gun[who][at], TIMING.gunAim); }
 
-    // Put the shotgun back on the table and let go.
-    async returnGun(who) {
-        const table = LAYOUT.gun.table;
-        await Promise.all([this.#moveGun(table, TIMING.gunReturn), this.#moveHand(who, table, TIMING.gunReturn)]);
-        const hand = this.hands[who];
-        hand.sprite.texture = hand.open;
-        await this.tweens.to(hand.container, { x: LAYOUT.hands[who].rest.x, y: LAYOUT.hands[who].rest.y }, TIMING.handCarry, ease.inOut);
-        this.#restHand(who);
+    // Put the shotgun back on the table.
+    async returnGun() {
+        await this.#moveGun(LAYOUT.gun.table, TIMING.gunReturn);
         this.topGun.alpha = 1;
         this.gunHeld = null;
     }
 
+    // Where the barrel ends (the anchor of the sprite is NOT always its centre: the sawed-off gun keeps its stock in place).
     #gunTip() {
-        const len = (this.gun.texture.width * this.gun.scale.x) / 2;
+        const len = this.gun.texture.width * this.gun.scale.x * (1 - this.gun.anchor.x);
         return { x: this.gun.x + Math.cos(this.gun.rotation) * len, y: this.gun.y + Math.sin(this.gun.rotation) * len, dx: Math.cos(this.gun.rotation), dy: Math.sin(this.gun.rotation) };
     }
 
@@ -555,23 +573,24 @@ export class Stage {
         t.position.set(x, y);
         this.fx.addChild(t);
         await Promise.all([this.tweens.to(t, { y: y - 50 }, ms), this.tweens.to(t, { alpha: 0 }, ms, ease.inCubic)]);
-        t.destroy();
+        if (!t.destroyed) t.destroy();
     }
 
     // Pull the trigger. who = the shooter, victim = who gets hurt (ignored for blanks), lethal = that shot kills.
     async fire({ who, live, victim, lethal, bounced }) {
         const tip = this.#gunTip();
-        if (bounced) await this.#popup('CLANG!', SC.x + SC.w / 2, 420, { size: 90, fill: 0xcfd8dc, ms: 600 });
+        if (bounced) await this.#popup('CLANG!', SC.x + SC.w / 2, 420, { size: 90, fill: 0xcfd8dc, ms: 520 });
+        const gx = this.gun.x, gy = this.gun.y;
 
         if (!live) {                                                                   // blank: just a click
-            this.#popup('CLICK', tip.x, tip.y - 30, { size: 70, fill: 0xcfd8dc, ms: 650 });
-            await this.tweens.to(this.gun, { x: this.gun.x - tip.dx * 14, y: this.gun.y - tip.dy * 14 }, 60);
-            await this.tweens.to(this.gun, { x: this.gun.x, y: this.gun.y }, 140);
-            await this.tweens.wait(450);
+            this.#popup('CLICK', tip.x, tip.y - 30, { size: 70, fill: 0xcfd8dc, ms: 600 });
+            await this.tweens.to(this.gun, { x: gx - tip.dx * 14, y: gy - tip.dy * 14 }, 60);
+            await this.tweens.to(this.gun, { x: gx, y: gy }, 120);
+            await this.tweens.wait(240);
             return;
         }
 
-        // muzzle flash + recoil + shake
+        // muzzle flash + recoil, then the shake and the victim's reaction happen TOGETHER
         const star = new Graphics();
         const pts = [];
         for (let i = 0; i < 16; i++) { const r = i % 2 ? 42 : 120; const a = (i / 16) * Math.PI * 2; pts.push(Math.cos(a) * r, Math.sin(a) * r); }
@@ -579,105 +598,152 @@ export class Stage {
         star.position.set(tip.x, tip.y);
         star.scale.set(0.4);
         this.fx.addChild(star);
-        const gx = this.gun.x, gy = this.gun.y;
-        this.tweens.to(star, { scale: 1.5, alpha: 0 }, 220);
-        this.tweens.to(this.gun, { x: gx - tip.dx * 45, y: gy - tip.dy * 45 }, 60).then(() => this.tweens.to(this.gun, { x: gx, y: gy }, 260));
+        this.tweens.to(star, { scale: 1.5, alpha: 0 }, 220).then(() => { if (!star.destroyed) star.destroy(); });
+        this.tweens.to(this.gun, { x: gx - tip.dx * 45, y: gy - tip.dy * 45 }, 60).then(() => this.tweens.to(this.gun, { x: gx, y: gy }, 240));
         this.flash(0xffffff, 0.75, 180);
-        await this.shake(victim === 'player' ? 26 : 16, 380);
-        star.destroy();
-
-        if (victim === 'dealer') await this.#dealerHit(lethal);
-        else {
-            this.flash(0xcc0000, 0.6, 600);
-            await this.shake(30, 450);
-        }
+        const reaction = victim === 'dealer' ? this.#dealerHit(lethal) : this.#playerHit();
+        await Promise.all([this.shake(victim === 'player' ? 28 : 16, 380), reaction]);
 
         if (!lethal && victim === 'player' && who === 'player') {                    // shot yourself and lived: blackout, "resuscitated"
-            await this.tweens.to(this.fadeRect, { alpha: 1 }, 350, ease.linear);
-            await this.tweens.wait(500);
-            await this.tweens.to(this.fadeRect, { alpha: 0 }, 500, ease.linear);
+            await this.tweens.to(this.fadeRect, { alpha: 1 }, 300, ease.linear);
+            await this.tweens.wait(380);
+            await this.tweens.to(this.fadeRect, { alpha: 0 }, 420, ease.linear);
         }
+    }
+
+    async #playerHit() {
+        this.flash(0xcc0000, 0.6, 520);
+        await this.tweens.wait(200);
     }
 
     async #dealerHit(lethal) {
         const d = this.dealerNode;
         const body = this.dealerBody.body;
         body.tint = 0xff6a6a;
-        if (lethal) {                                                                  // head snaps back out of the frame and doesn't return
-            await Promise.all([
-                this.tweens.to(d, { y: d.y - 380, rotation: 0.5, alpha: 0 }, 520, ease.inCubic),
-            ]);
+        if (lethal) {                                                                  // knocked back out of the frame, does not return
+            await this.tweens.to(d, { y: d.y - 380, rotation: 0.5, alpha: 0 }, 480, ease.inCubic);
             d.visible = false;
             return;
         }
-        await this.tweens.to(d, { y: d.y - 34 }, 90);
+        await this.tweens.to(d, { y: d.y - 34 }, 80);
         body.tint = 0xffffff;
-        await this.tweens.to(d, { y: SC.dealer.y }, 260);
+        await this.tweens.to(d, { y: SC.dealer.y }, 220);
     }
 
     // ================================================================= aiming UI
     showAim(on) { this.aim.visible = on; this.btnDealer.scale.set(1); }
 
     // ================================================================= briefcase (win)
+    // Win sequence, step by step (the controller in BuckshotPixiGame.js calls these in order):
+    //   briefcaseEnter()  the table clears, the case slides up onto it with a thump
+    //   unlockLatches()   two pulsing latches: click both
+    //   briefcaseOpen()   the case rattles, flashes open, bills burst out, the winnings count up
+    //   briefcaseClose()  (double or nothing) the lid shuts again
+    //   briefcaseExit()   the case slides back down off screen
+    #clearCaseExtras() {
+        this.caseExtras.removeChildren().forEach((c) => c.destroy({ children: true }));
+        this.latches = [];
+    }
+
+    #setCase(open) {
+        const key = open ? 'briefcase_open' : 'briefcase_closed';
+        this.caseSprite.texture = this.assets.tex(key);
+        this.caseSprite.scale.set(this.assets.fitScale(key));
+    }
+
     setBriefcaseDown(down, open = false) {
         this.sceneItems.alpha = down ? 0 : 1;
         this.gun.alpha = down ? 0 : 1;
-        this.briefcase.position.set(LAYOUT.briefcase.x, down ? LAYOUT.briefcase.y : LAYOUT.briefcase.raisedY);
-        this.caseSprite.texture = this.assets.tex(open ? 'briefcase_open' : 'briefcase_closed');
-        this.briefcase.children.slice(1).forEach((c) => c.destroy({ children: true }));
-    }
-    async briefcaseLower() {
-        this.tweens.to(this.sceneItems, { alpha: 0 }, 500);            // clear the table so the case sits on it cleanly
-        this.tweens.to(this.gun, { alpha: 0 }, 500);
-        await this.tweens.to(this.briefcase, { y: LAYOUT.briefcase.y }, TIMING.briefcaseLower, ease.outCubic);
-    }
-    async briefcaseRaise() { await this.tweens.to(this.briefcase, { y: LAYOUT.briefcase.raisedY }, TIMING.briefcaseRaise, ease.inOut); }
-
-    async briefcaseOpen(prizeText) {
-        this.caseSprite.texture = this.assets.tex('briefcase_open');
-        this.flash(0xffffff, 0.6, 400);
-        const t = makeText(prizeText, { size: 110, fill: 0xffd34d });
-        t.position.set(0, -330);
-        t.alpha = 0;
-        this.briefcase.addChild(t);
-        await this.tweens.to(t, { alpha: 1, y: -300 }, 500);
-        await this.tweens.wait(1100);
+        this.briefcase.position.set(LAYOUT.briefcase.x, down ? LAYOUT.briefcase.y : LAYOUT.briefcase.offscreenY);
+        this.briefcase.scale.set(1);
+        this.caseGlow.alpha = down ? 1 : 0;
+        this.#setCase(open);
+        this.#clearCaseExtras();
     }
 
-    async briefcaseClose() {
-        this.briefcase.children.slice(1).forEach((c) => c.destroy({ children: true }));
-        this.caseSprite.texture = this.assets.tex('briefcase_closed');
-        await this.tweens.wait(400);
+    async briefcaseEnter() {
+        this.tweens.to(this.sceneItems, { alpha: 0 }, 400);                // clear the table so the case sits on it cleanly
+        this.tweens.to(this.gun, { alpha: 0 }, 400);
+        this.briefcase.position.set(LAYOUT.briefcase.x, LAYOUT.briefcase.offscreenY);
+        await this.tweens.to(this.briefcase, { y: LAYOUT.briefcase.y }, TIMING.caseEnter, ease.outBack);
+        this.tweens.to(this.caseGlow, { alpha: 1 }, 500);
+        await this.shake(10, 200);                                          // thump
     }
 
-    // Shows the shackle buttons; resolves when the player has clicked every one.
-    unlockShackles() {
+    // Two pulsing latches on the case. Resolves when both have been clicked.
+    unlockLatches() {
         return new Promise((resolve) => {
-            let left = LAYOUT.shackles.length;
-            this.shackleLayer.removeChildren().forEach((c) => c.destroy());
-            for (const pos of LAYOUT.shackles) {
-                const s = new Sprite(this.assets.tex('shackle_closed'));
-                s.anchor.set(0.5);
-                s.position.set(pos.x, pos.y);
-                s.eventMode = 'static';
-                s.cursor = 'pointer';
-                s.hitArea = new Rectangle(-80, -80, 160, 160);
-                s.on('pointerover', () => { if (s.eventMode === 'static') s.scale.set(1.12); });
-                s.on('pointerout', () => s.scale.set(1));
-                s.on('pointertap', async () => {
-                    if (s.eventMode !== 'static') return;
-                    s.eventMode = 'none';
-                    s.scale.set(1);
-                    s.texture = this.assets.tex('shackle_open');
+            this.#clearCaseExtras();
+            const B = LAYOUT.briefcase;
+            let left = B.latches.length;
+            const prompt = makeText('CLICK BOTH LATCHES', { size: 34, font: FONT_MONO });
+            prompt.position.set(B.prompt.x, B.prompt.y);
+            this.caseExtras.addChild(prompt);
+            for (const pos of B.latches) {
+                const latch = new Container();
+                latch.position.set(pos.x, pos.y);
+                const ring = new Graphics().circle(0, 0, 46).stroke({ width: 6, color: 0xffd34d });
+                latch.addChild(ring);
+                latch.hitArea = new Circle(0, 0, 62);
+                latch.eventMode = 'static';
+                latch.cursor = 'pointer';
+                latch.on('pointertap', async () => {
+                    if (latch.eventMode !== 'static') return;
+                    latch.eventMode = 'none';
+                    ring.clear().circle(0, 0, 46).fill({ color: 0xffd34d, alpha: 0.6 });
+                    this.tweens.to(latch, { scale: 1.8, alpha: 0 }, 320);       // the latch pops open
                     if (--left === 0) {
-                        await this.tweens.wait(450);
-                        this.shackleLayer.removeChildren().forEach((c) => c.destroy());
+                        this.tweens.to(prompt, { alpha: 0 }, 150);
+                        await this.tweens.wait(300);
                         resolve();
                     }
                 });
-                this.shackleLayer.addChild(s);
+                this.caseExtras.addChild(latch);
+                this.latches.push(latch);
             }
         });
+    }
+
+    #burstBills(x, y, n) {
+        for (let i = 0; i < n; i++) {
+            const g = new Graphics().roundRect(-28, -14, 56, 28, 4).fill(0x57b86a).stroke({ width: 2, color: 0x1f5a2e });
+            g.circle(0, 0, 7).stroke({ width: 2, color: 0xd9f2d9 });
+            g.position.set(x + (Math.random() - 0.5) * 180, y);
+            g.rotation = Math.random() * Math.PI * 2;
+            this.fx.addChild(g);
+            this.bills.push({ g, vx: (Math.random() - 0.5) * 950, vy: -(550 + Math.random() * 750), vr: (Math.random() - 0.5) * 11, life: 0, max: 1.5 + Math.random() * 0.6 });
+        }
+    }
+
+    async briefcaseOpen(prize) {
+        const B = LAYOUT.briefcase;
+        this.#clearCaseExtras();
+        for (const dx of [9, -9, 7, -7, 4, 0]) await this.tweens.to(this.briefcase, { x: B.x + dx }, 40, ease.linear);   // it rattles...
+        this.#setCase(true);                                                                                                // ...and bursts open
+        this.flash(0xfff2b0, 0.75, 500);
+        this.briefcase.scale.set(1.12);
+        this.tweens.to(this.briefcase, { scale: 1 }, 320, ease.outBack);
+        this.#burstBills(B.x, B.y - 100, 36);
+        this.shake(12, 260);
+
+        const text = makeText(formatMoney(0), { size: 130, fill: 0xffd34d });
+        text.position.set(B.prize.x, B.prize.y);
+        this.caseExtras.addChild(text);
+        await new Promise((resolve) => { this.countUp = { text, to: prize, t: 0, ms: 1100, resolve }; });
+        await this.tweens.wait(1300);
+    }
+
+    async briefcaseClose() {
+        this.#clearCaseExtras();
+        await this.tweens.to(this.briefcase, { scale: 0.94 }, 160, ease.outCubic);
+        this.#setCase(false);
+        await this.tweens.to(this.briefcase, { scale: 1 }, 220, ease.outBack);
+        await this.tweens.wait(250);
+    }
+
+    async briefcaseExit() {
+        this.tweens.to(this.caseGlow, { alpha: 0 }, 250);
+        await this.tweens.to(this.briefcase, { y: LAYOUT.briefcase.offscreenY }, TIMING.caseExit, ease.inOut);
     }
 
     destroy() {
