@@ -1,10 +1,26 @@
-import { Container, Graphics, Text, Texture } from 'pixi.js';
-import { ASSET_ROOT, TEXTURES, FONT_MONO } from './config.js';
+import { Container, Graphics, ImageSource, Text, Texture } from 'pixi.js';
+import { TEXTURES, FONT_MONO } from './config.js';
 
-// Loads every texture in config.TEXTURES. A missing or broken file becomes a labelled placeholder rectangle, so the game never breaks.
-// NOTE: Vite/CRA dev servers answer unknown URLs with index.html (HTTP 200!), so we check the content-type instead of trusting `res.ok`.
+// ----------------------------------------------------------------------------------------------
+//  Loads every image listed in config.TEXTURES.
+//
+//  WHERE TO PUT YOUR IMAGES:  src/game_containers/Buckshot/images/   (same names/sub-folders as in config.js)
+//  Vite turns every file in that folder into a URL for us (import.meta.glob), so this keeps working with any
+//  `base` path (e.g. /WebPlayroom/), in dev and in the production build. The extension can be .png .webp .jpg or .jpeg.
+//
+//  (Fallback: if a file is not in that folder we also look in  public/buckshot/<same path>.)
+//  A file that is found nowhere becomes a labelled placeholder, so the game never breaks.
+// ----------------------------------------------------------------------------------------------
 
-export const assetUrl = (rel) => `${ASSET_ROOT}/${rel}`;
+const stem = (p) => p.replace(/\.[^/.]+$/, '');
+
+// '../images/items/beer.png' -> 'images/items/beer'
+const BUNDLED = new Map(
+    Object.entries(import.meta.glob('../images/**/*.{png,webp,jpg,jpeg}', { eager: true, query: '?url', import: 'default' }))
+        .map(([path, url]) => [stem(path.replace(/^\.\.\//, '')), url]),
+);
+
+const PUBLIC_BASE = `${import.meta.env?.BASE_URL ?? '/'}buckshot/`;
 
 export class Assets {
     constructor(app) {
@@ -19,6 +35,14 @@ export class Assets {
         return t;
     }
 
+    // Scale that fits texture `key` inside its `fit` box from config.js (1 when no box is configured).
+    fitScale(key) {
+        const box = TEXTURES[key]?.fit;
+        const t = this.textures.get(key);
+        if (!box || !t) return 1;
+        return Math.min(box[0] / t.width, box[1] / t.height);
+    }
+
     async load(onProgress = () => {}) {
         const entries = Object.entries(TEXTURES);
         let done = 0;
@@ -28,16 +52,28 @@ export class Assets {
             this.textures.set(key, texture);
             onProgress(++done / entries.length);
         }));
-        if (this.missing.length) console.info(`[Buckshot] ${this.missing.length} texture(s) not found, using placeholders:`, this.missing.join(', '));
+        if (this.missing.length) {
+            console.warn(
+                `[Buckshot] ${this.missing.length} of ${entries.length} images were not found and are shown as placeholders:\n  ${this.missing.join(', ')}\n` +
+                `Put them in  src/game_containers/Buckshot/images/  (e.g. images/dealer.png) or in  public/buckshot/images/ .`,
+            );
+        }
     }
 
-    async #tryLoad(rel) {
-        try {
-            const res = await fetch(assetUrl(rel));
-            if (!res.ok || !(res.headers.get('content-type') || '').startsWith('image/')) return null;
-            const bitmap = await createImageBitmap(await res.blob());
-            return Texture.from(bitmap);
-        } catch { return null; }
+    async #tryLoad(src) {
+        const candidates = [BUNDLED.get(stem(src)), `${PUBLIC_BASE}${src}`].filter(Boolean);
+        for (const url of candidates) {
+            try {
+                const res = await fetch(url);
+                // dev servers answer unknown URLs with index.html (HTTP 200!), so check the content type, not just res.ok
+                if (!res.ok || !(res.headers.get('content-type') || '').startsWith('image/')) continue;
+                const bitmap = await createImageBitmap(await res.blob());
+                // mipmaps keep big images crisp when they are drawn smaller than their pixel size
+                const source = new ImageSource({ resource: bitmap, autoGenerateMipmaps: true, scaleMode: 'linear', mipmapFilter: 'linear' });
+                return new Texture({ source });
+            } catch { /* try the next location */ }
+        }
+        return null;
     }
 
     #placeholder({ size: [w, h], color, label }) {
