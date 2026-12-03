@@ -36,11 +36,11 @@ function PlayerPanel ({ player, game, pocketed }) {
   return (
     <section
       className={`pool-player${isTurn ? ' current' : ''}${isWinner ? ' winner' : ''}`}
-      aria-label={`Player ${player}`}
+      aria-label={game.names[player]}
       aria-current={isTurn ? 'true' : undefined}
     >
       <div className='pool-player-header'>
-        <span className='pool-player-name'>{isTurn && '▶ '}Player {player}</span>
+        <span className='pool-player-name'>{isTurn && '▶ '}{game.names[player]}</span>
         <span className='pool-player-group'>{group ? GROUP_LABELS[group] : 'Table open'}</span>
       </div>
 

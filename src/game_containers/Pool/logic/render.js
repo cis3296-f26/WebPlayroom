@@ -1,60 +1,18 @@
 import {
-    BALL_RADIUS,
-    TABLE_WIDTH,
     TABLE_HEIGHT,
+    CANVAS_WIDTH,
+    CANVAS_HEIGHT,
+    RAIL_WIDTH,
     CUE_LENGTH,
     CUE_GAP,
     MAX_PULL_DISTANCE,
     DEBUG_VECTORS,
-    POCKETS,
-    POCKET_RADIUS,
+    AIM_PREVIEW_LENGTH,
     HEAD_STRING_X
 } from "../constants";
-
-// Draws one ball: solids are filled with their color, stripes are white with a colored
-// band through the middle, and every ball except the cue ball gets its number.
-export function drawBall (ctx, ball) {
-    const { x, y } = ball.pos;
-    const r = BALL_RADIUS;
-
-    ctx.save();
-
-    // Base circle: stripes start white, everything else starts in its own color
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.fillStyle = ball.type === 'stripe' ? 'white' : ball.color;
-    ctx.fill();
-
-    if (ball.type === 'stripe') {
-        // clip() limits drawing to the ball's circle, so the band's square ends are cut
-        // off at the ball's edge instead of sticking out
-        ctx.clip();
-        ctx.fillStyle = ball.color;
-        ctx.fillRect(x - r, y - r * 0.55, r * 2, r * 1.1);
-    }
-
-    if (ball.type !== 'cue') {
-        // Small white circle with the number, like a real ball
-        ctx.beginPath();
-        ctx.arc(x, y, r * 0.55, 0, 2 * Math.PI);
-        ctx.fillStyle = 'white';
-        ctx.fill();
-
-        ctx.fillStyle = 'black';
-        ctx.font = `bold ${ball.number >= 10 ? 7 : 8}px sans-serif`; // two digits need a smaller font
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(ball.number), x, y + 0.5);
-    }
-
-    ctx.restore(); // removes the clip so the outline and later drawings aren't cut off
-
-    ctx.beginPath(); // outline
-    ctx.arc(x, y, r, 0, 2 * Math.PI);
-    ctx.strokeStyle = 'black';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-}
+import { drawTable } from "./drawTable";
+import { drawBall } from "./drawBall";
+import { predictShot } from "./aim";
 
 function drawVector(pos, vec, color, ctx, scale = 1) {
     const end = pos.add(vec.multiply(scale))
@@ -67,31 +25,88 @@ function drawVector(pos, vec, color, ctx, scale = 1) {
     ctx.stroke();
 }
 
-// How far a ball can travel along `direction` before its edge reaches a wall
-function distanceToWall (pos, direction, radius) {
-    const tx = direction.x > 0 ? (TABLE_WIDTH - radius - pos.x) / direction.x
-             : direction.x < 0 ? (radius - pos.x) / direction.x
-             : Infinity;
-    const ty = direction.y > 0 ? (TABLE_HEIGHT - radius - pos.y) / direction.y
-             : direction.y < 0 ? (radius - pos.y) / direction.y
-             : Infinity;
-    return Math.min(tx, ty);
-}
+const PREVIEW_COLOR = 'rgba(255, 255, 255, 0.85)';
+const FOUL_COLOR = '#ff5252';
 
-// Dashed guide line from the cue ball to the wall it's aimed at
-function drawAimLine (ctx, cueBall, cue) {
-    const start = cueBall.pos.add(cue.direction.multiply(cueBall.radius));
-    const length = Math.max(distanceToWall(cueBall.pos, cue.direction, cueBall.radius) - cueBall.radius, 0);
-    const end = start.add(cue.direction.multiply(length));
+// Shot preview lines (see aim.js), drawn under the balls:
+//   - the cue ball's path, from its edge to where it hits something (bouncing once at most)
+//   - from the ball it hits: a solid line where that ball will go
+//   - from the contact point: a dashed line where the cue ball goes after the hit
+// Each line's length shows how much of the cue ball's speed that ball gets.
+function drawShotLines (ctx, cueBall, prediction) {
+    const { path, hit } = prediction;
+    const first = path[1].subtract(path[0]).normalize();
+    const start = path[0].add(first.multiply(cueBall.radius));
 
-    ctx.save(); // save/restore keeps the dash setting from leaking into other drawings
-    ctx.setLineDash([6, 6]);
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = PREVIEW_COLOR;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(start.x, start.y);
-    ctx.lineTo(end.x, end.y);
+    for (const point of path.slice(1)) ctx.lineTo(point.x, point.y);
     ctx.stroke();
+
+    if (hit) {
+        const ballLine = hit.ballVelocity.multiply(AIM_PREVIEW_LENGTH);
+        if (ballLine.magnitude() > 3) {
+            const from = hit.ball.pos.add(ballLine.normalize().multiply(hit.ball.radius));
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(from.x, from.y);
+            ctx.lineTo(from.x + ballLine.x, from.y + ballLine.y);
+            ctx.stroke();
+        }
+
+        const cueLine = hit.cueVelocity.multiply(AIM_PREVIEW_LENGTH);
+        if (cueLine.magnitude() > 3) {
+            ctx.setLineDash([5, 5]);
+            ctx.lineWidth = 1.5;
+            ctx.globalAlpha = 0.75;
+            ctx.beginPath();
+            ctx.moveTo(hit.ghost.x, hit.ghost.y);
+            ctx.lineTo(hit.ghost.x + cueLine.x, hit.ghost.y + cueLine.y);
+            ctx.stroke();
+        }
+    }
+    ctx.restore();
+}
+
+// An outline of the cue ball where the shot ends: touching the ball it will hit, or at
+// the edge of a pocket it will drop into. Red means a foul: hitting a ball you aren't
+// allowed to hit first, or scratching.
+function drawGhostBall (ctx, cueBall, prediction, isLegalTarget) {
+    const { path, hit, intoPocket } = prediction;
+    let pos, foul;
+    if (hit) {
+        pos = hit.ghost;
+        foul = !isLegalTarget(hit.ball.number);
+    } else if (intoPocket) {
+        pos = path[path.length - 1];
+        foul = true;
+    } else {
+        return;
+    }
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, cueBall.radius, 0, 2 * Math.PI);
+    ctx.fillStyle = foul ? 'rgba(255, 82, 82, 0.2)' : 'rgba(255, 255, 255, 0.18)';
+    ctx.fill();
+    ctx.strokeStyle = foul ? FOUL_COLOR : PREVIEW_COLOR;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    if (foul) { // a small X in the middle
+        const s = cueBall.radius * 0.4;
+        ctx.beginPath();
+        ctx.moveTo(pos.x - s, pos.y - s);
+        ctx.lineTo(pos.x + s, pos.y + s);
+        ctx.moveTo(pos.x + s, pos.y - s);
+        ctx.lineTo(pos.x - s, pos.y + s);
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
@@ -138,16 +153,12 @@ function drawPowerBar (ctx, cue) {
     ctx.restore();
 }
 
-// Black holes at the corners and middle of the long sides
-function drawPockets (ctx) {
-    ctx.save();
-    ctx.fillStyle = '#111';
-    for (const pocket of POCKETS) {
-        ctx.beginPath();
-        ctx.arc(pocket.x, pocket.y, POCKET_RADIUS, 0, 2 * Math.PI);
-        ctx.fill();
-    }
-    ctx.restore();
+// Soft shadow under a ball, a little down and to the right (light comes from above)
+function drawBallShadow (ctx, ball) {
+    ctx.beginPath();
+    ctx.ellipse(ball.pos.x + 2.5, ball.pos.y + 3.5, ball.radius * 1.05, ball.radius * 0.95, 0, 0, 2 * Math.PI);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.fill();
 }
 
 // Faint dashed line marking the head string: on the break, the cue ball goes behind it
@@ -191,18 +202,29 @@ function drawGhostCueBall (ctx, pos, radius) {
 
 // showCue is true only when every ball has stopped, so the cue hides during a shot.
 // ballInHand is where the cue ball may be placed ('kitchen', 'table' or null).
-export function drawFrame(ctx, balls, cueBall, cue, showCue, ballInHand = null) {
-    ctx.clearRect(0, 0, TABLE_WIDTH, TABLE_HEIGHT)
+// isLegalTarget(number) says whether the current player may hit that ball first; the
+// shot preview marks the shot as a foul when it's false.
+export function drawFrame(ctx, balls, cueBall, cue, showCue, ballInHand = null, isLegalTarget = () => true) {
+    ctx.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    drawTable(ctx); // rails, cushions, felt and pockets
 
-    drawPockets(ctx);
+    // Ball positions are measured from the felt's corner, so shift everything else by the rail
+    ctx.save();
+    ctx.translate(RAIL_WIDTH, RAIL_WIDTH);
+
     if (showCue && ballInHand === 'kitchen') drawHeadString(ctx);
 
-    // While the cue ball is being moved, hide the aim line and stick so they don't get in the way
+    // While the cue ball is being moved, hide the shot preview and stick so they don't get in the way
     const aiming = showCue && !cue.placing;
-    if (aiming) drawAimLine(ctx, cueBall, cue);
+    const prediction = aiming ? predictShot(cueBall, cue.direction, balls) : null;
+    if (prediction) drawShotLines(ctx, cueBall, prediction);
 
-    for(const ball of balls) {
-        if (ball.pocketed) continue; // out of play, so don't draw it on the table
+    const onTable = balls.filter(ball => !ball.pocketed); // pocketed balls are out of play, so don't draw them
+
+    // All shadows first, so no shadow is drawn on top of a neighboring ball
+    for (const ball of onTable) drawBallShadow(ctx, ball);
+
+    for (const ball of onTable) {
         drawBall(ctx, ball);
         if (DEBUG_VECTORS) drawVector(ball.pos, ball.vel, 'yellow', ctx, 10)
     }
@@ -212,8 +234,12 @@ export function drawFrame(ctx, balls, cueBall, cue, showCue, ballInHand = null) 
         if (cue.ghost) drawGhostCueBall(ctx, cue.ghost, cueBall.radius);
     }
 
+    if (prediction) drawGhostBall(ctx, cueBall, prediction, isLegalTarget);
+
     if (aiming) {
         drawCueStick(ctx, cueBall, cue);
         drawPowerBar(ctx, cue);
     }
+
+    ctx.restore();
 }

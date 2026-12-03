@@ -1,5 +1,5 @@
 import { Vector } from './Vector'
-import { MAX_PULL_DISTANCE, MIN_PULL_DISTANCE } from '../constants'
+import { MAX_PULL_DISTANCE, MIN_PULL_DISTANCE, RAIL_WIDTH } from '../constants'
 
 // How close (px beyond the ball's edge) a click must be to grab the cue ball for ball in hand
 const GRAB_MARGIN = 6
@@ -24,14 +24,15 @@ export function setupCueControls (canvas, cueBall, { canShoot, onShoot, ballInHa
   let dragStart = null  // where the mouse was when the click started
   let grabOffset = null // cue ball position minus mouse position, so the ball doesn't jump to the cursor
 
-  // Converts a mouse position to canvas coordinates. clientLeft/clientTop are the border
-  // widths, so the rail border around the table doesn't shift the aim. Scaling keeps it
-  // correct even if CSS resizes the canvas.
+  // Converts a mouse position to table coordinates (measured from the felt's top-left
+  // corner, like the balls). clientLeft/clientTop are any CSS border widths. Scaling keeps
+  // it correct when CSS shrinks the canvas, and the rails drawn around the felt are
+  // RAIL_WIDTH canvas pixels wide on every side.
   const getMousePos = (event) => {
     const rect = canvas.getBoundingClientRect()
     return new Vector(
-      (event.clientX - rect.left - canvas.clientLeft) * (canvas.width / canvas.clientWidth),
-      (event.clientY - rect.top - canvas.clientTop) * (canvas.height / canvas.clientHeight)
+      (event.clientX - rect.left - canvas.clientLeft) * (canvas.width / canvas.clientWidth) - RAIL_WIDTH,
+      (event.clientY - rect.top - canvas.clientTop) * (canvas.height / canvas.clientHeight) - RAIL_WIDTH
     )
   }
 
@@ -106,7 +107,9 @@ export function setupCueControls (canvas, cueBall, { canShoot, onShoot, ballInHa
       if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
       return
     }
-    if (!cue.dragging) return
+    // canShoot() is false on the computer's turn, when the computer is the one pulling the
+    // stick back, so letting go of the mouse then mustn't fire its shot
+    if (!cue.dragging || !canShoot()) return
     cue.dragging = false
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId)
 
