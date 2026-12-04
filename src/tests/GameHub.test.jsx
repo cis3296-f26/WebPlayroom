@@ -12,10 +12,13 @@ const GAMES = [
 ]
 
 describe('GameHub (homepage)', () => {
-  it('shows the welcome heading and instructions', () => {
+  it('shows a game menu with only the game names as labels', () => {
     renderWithRouter(<GameHub />)
-    expect(screen.getByRole('heading', { name: /webplayroom/i })).toBeInTheDocument()
-    expect(screen.getByText(/choose a game to play/i)).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Games' })).toBeInTheDocument()
+    expect(screen.queryByText(/drag around/i)).not.toBeInTheDocument()
+    expect(screen.getAllByRole('link').map(link => link.textContent)).toEqual([
+      'Snake', 'Connect 4', 'Country Quest', '8-Ball Pool', 'Buckshot Roulette Lite Plus',
+    ])
   })
 
   it('shows exactly one link for each of the five games', () => {

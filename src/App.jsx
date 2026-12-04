@@ -21,9 +21,9 @@ function App() {
 
   return (
     <>
-      <nav className={'navbar' + (pathname === '/' && lastGame === '/pool' ? ' pool-navbar' : '') + (pathname === '/' && lastGame === '/buckshotRouletteLitePlus' ? ' buckshot-navbar' : '') + (pathname === '/' && lastGame === '/snake' ? ' snake-navbar' : '')}>
+      <nav className={'navbar' + (pathname === '/' ? ' home-navbar' : '') + (pathname === '/' && lastGame === '/pool' ? ' pool-navbar' : '') + (pathname === '/' && lastGame === '/buckshotRouletteLitePlus' ? ' buckshot-navbar' : '') + (pathname === '/' && lastGame === '/snake' ? ' snake-navbar' : '')}>
         <Link to="/" className="logo-link">
-          <h1>WebPlayroom</h1>
+          <h1>WebPlayroom{pathname === '/' && <span className="hub-logo-dot" aria-hidden="true">•</span>}</h1>
         </Link>
       </nav>
 
