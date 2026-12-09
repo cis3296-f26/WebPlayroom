@@ -39,6 +39,7 @@ function GameHub({ connect4Theme = false, poolTheme = false, buckshotTheme = fal
       canvas.width = 1000
       canvas.height = 800
       const ctx = canvas.getContext('2d')
+      if (!ctx) return
       const colors = ['#f5ce25', '#2456cd', '#dc3030', '#8136a6', '#f18b22', '#198547', '#8b2538', '#111']
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -82,6 +83,7 @@ function GameHub({ connect4Theme = false, poolTheme = false, buckshotTheme = fal
       canvas.width = 900
       canvas.height = 700
       const ctx = canvas.getContext('2d')
+      if (!ctx) return
       ctx.globalAlpha = 0.65
       for (let i = 0; i < 48; i++) {
         ctx.save()
@@ -103,6 +105,7 @@ function GameHub({ connect4Theme = false, poolTheme = false, buckshotTheme = fal
       canvas.width = 1000
       canvas.height = 700
       const ctx = canvas.getContext('2d')
+      if (!ctx) return
       const snakes = [[100, 100], [680, 140], [260, 510], [780, 540]]
       const body = [[0, 0], [1, 0], [2, 0], [2, 1], [2, 2], [3, 2]]
       snakes.forEach(([x, y], index) => {
@@ -141,6 +144,7 @@ function GameHub({ connect4Theme = false, poolTheme = false, buckshotTheme = fal
       canvas.width = 960
       canvas.height = 720
       const ctx = canvas.getContext('2d')
+      if (!ctx) return
       const flags = [
         { colors: ['#0055a4', '#fff', '#ef4135'], vertical: true }, // France
         { colors: ['#009246', '#fff', '#ce2b37'], vertical: true }, // Italy
