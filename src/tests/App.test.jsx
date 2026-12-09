@@ -4,6 +4,15 @@ import userEvent from '@testing-library/user-event'
 import App from '../App.jsx'
 import { renderWithRouter } from './renderWithRouter.jsx'
 
+// Mock the game containers to avoid rendering during tests
+vi.mock('../game_containers/Snake.jsx', () => ({ default: () => <h3>Snake</h3> }))
+vi.mock('../game_containers/Buckshot/BuckshotContainer.jsx', () => ({
+  default: () => <h3>Buckshot Roulette Lite Plus</h3>,
+}))
+vi.mock('../game_containers/CountryQuest.jsx', () => ({
+  default: () => <h3>Country Quest</h3>,
+}))
+
 const ROUTES = [
   { path: '/snake', title: 'Snake' },
   { path: '/pool', title: '8-Ball Pool' },

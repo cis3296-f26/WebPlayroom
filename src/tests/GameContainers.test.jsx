@@ -1,9 +1,33 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import Snake from '../game_containers/Snake.jsx'
 import Pool from '../game_containers/Pool/Pool.jsx'
 import Connect4 from '../game_containers/Connect4.jsx'
-import BuckshotRouletteLitePlus from '../game_containers/Buckshot/BuckshotContainer.jsx'
+import BuckshotRouletteLitePlus from '../game_containers/Buckshot/BuckshotLogContainer.jsx'
+
+//Mock the game containers to avoid rendering during tests
+vi.mock('pixi.js', () => ({
+  Application: class {
+    canvas = document.createElement('canvas')
+    stage = { addChild: vi.fn() }
+    renderer = { generateTexture: vi.fn(() => ({})) }
+    ticker = { add: vi.fn(), remove: vi.fn() }
+    destroy = vi.fn()
+    async init() {}
+  },
+  Graphics: class {
+    roundRect() { return this }
+    circle() { return this }
+    ellipse() { return this }
+    rect() { return this }
+    fill() { return this }
+    stroke() { return this }
+  },
+  Sprite: class {
+    anchor = { set: vi.fn() }
+    on() {}
+  },
+}))
 
 const CONTAINERS = [
   { Component: Snake, title: 'Snake', className: 'snake-game-container' },
