@@ -1,5 +1,5 @@
 
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import Snake from '../game_containers/Snake.jsx'
@@ -54,6 +54,8 @@ vi.mock('pixi.js', () => {
 beforeEach(() => {
   applications.length = 0
 })
+
+afterEach(() => vi.restoreAllMocks())
 
 async function getGame() {
   await waitFor(() => {
@@ -228,4 +230,47 @@ describe('Snake gameplay', () => {
         expect(screen.getByText('Score: 0')).toBeInTheDocument()
         expect(screen.getByText('Press Space to Start')).toBeInTheDocument()
     }) 
+})
+
+describe('Snake food and movement', () => {
+  it('ignores turning around into the body and grows when it eats an apple', async () => {
+    // Normal board starts at (7, 7), so put a regular apple one cell to the right.
+    vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(8.5 / 14)
+      .mockReturnValueOnce(7.5 / 14)
+      .mockReturnValueOnce(0.8)
+      .mockReturnValue(0.1)
+    render(<Snake />)
+    const game = await getGame()
+
+    act(() => {
+      pressSpace()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }))
+      game.gameLoop({ deltaMS: 150 })
+    })
+
+    expect(screen.getByText('Score: 1')).toBeVisible()
+    const segmentsAndFood = game.stage.addChild.mock.calls.map(([sprite]) => sprite)
+    expect(segmentsAndFood).toHaveLength(5)
+    expect(segmentsAndFood[0].x).toBe(8 * 24 + 12)
+  })
+
+  it('moves up on an arrow press and ends a timed game when the clock runs out', async () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.1)
+    const user = userEvent.setup()
+    render(<Snake />)
+    await user.click(screen.getByRole('button', { name: 'Timed' }))
+    const game = await getGame()
+    const head = game.stage.addChild.mock.calls[0][0]
+    const y = head.y
+
+    act(() => {
+      pressSpace()
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }))
+      game.gameLoop({ deltaMS: 150 })
+      expect(head.y).toBe(y - 24)
+      game.gameLoop({ deltaMS: 60000 })
+    })
+    expect(screen.getByText('Time is up!')).toBeVisible()
+  })
 })
